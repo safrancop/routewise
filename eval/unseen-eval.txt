@@ -1,0 +1,36 @@
+Unseen-message evaluation · 2026-12-07T20:07:55.886Z · model Xenova/nli-deberta-v3-base
+With the driver's tap (3 candidate causes, as in the app): 25/30 correct
+Without the tap (all 15 causes):                         18/30 correct
+Flagged "not sure, dispatch will confirm" (<60%):        6/30
+Wrong AND not flagged (the dangerous case):              3/30
+
+ok   95%  Address typo at order entry            <- Address typo at order entry            "GPS says this street doesnt exist, 4120 Mapel Ave, i think they wrote it wrong"
+ok   47%  Address typo at order entry            <- Address typo at order entry            "house number on the label is 1900 but the street ends at 1500"
+ok   46%  Customer moved / old address           <- Customer moved / old address           "lady here says the company moved out last spring, new tenants"
+MISS 73%  Customer moved / old address           <- Suite/dock number missing              "place is empty, for lease sign on the window, they relocated"
+ok   63%  Suite/dock number missing              <- Suite/dock number missing              "big office tower, label just says the street, which floor?"
+ok   85%  Suite/dock number missing              <- Suite/dock number missing              "there are like six units in this complex and no unit on the order"
+MISS 62%  Carrier late to dock                   <- Pickup window not confirmed            "shipper called, our truck still not there and they close the dock at four"
+ok   80%  Carrier late to dock                   <- Carrier late to dock                   "I'm stuck finishing the last route, i will get to the warehouse pickup like two hours late"
+ok   97%  Driver shortage / no truck assigned    <- Driver shortage / no truck assigned    "nobody was put on this pickup today, two guys called in sick"
+ok   61%  Driver shortage / no truck assigned    <- Driver shortage / no truck assigned    "we dont have a free truck for the afternoon pickup"
+ok   53%  Pickup window not confirmed            <- Pickup window not confirmed            "got to the supplier and they say nobody told them we were coming today"
+ok   99%  Pickup window not confirmed            <- Pickup window not confirmed            "the vendor never confirmed a time so the freight is not ready"
+ok   97%  Receiving dock closed                  <- Receiving dock closed                  "loading bay shut, sign says receiving hours 7 to 1"
+ok   95%  Receiving dock closed                  <- Receiving dock closed                  "warehouse door is down, they stopped receiving for the day"
+ok   52%  No one available to sign               <- No one available to sign               "front desk empty, need a signature and nobody is around"
+ok   80%  No one available to sign               <- No one available to sign               "the guy who receives went to lunch, nobody else can sign for it"
+MISS 89%  Access restricted / gate code missing  <- No one available to sign               "security guard wont let me in, im not on the list"
+ok   99%  Access restricted / gate code missing  <- Access restricted / gate code missing  "keypad at the entrance and no code on the paperwork"
+ok   95%  Highway construction                   <- Highway construction                   "they closed two lanes for roadwork, traffic is not moving"
+ok   96%  Highway construction                   <- Highway construction                   "detour because the bridge is under repair, adding 30 minutes"
+ok   60%  Weather                                <- Weather                                "heavy rain and flooding on the road, going really slow"
+ok   60%  Weather                                <- Weather                                "fog is so thick i cant see, driving 20 miles an hour"
+ok   99%  Route overloaded (too many stops)      <- Route overloaded (too many stops)      "still have nine deliveries and its already 3, no way i finish on time"
+ok   96%  Route overloaded (too many stops)      <- Route overloaded (too many stops)      "they gave me way too many drops today, im running behind"
+ok   98%  Insufficient packaging                 <- Insufficient packaging                 "box was too thin, it ripped open and parts are falling out"
+ok   95%  Insufficient packaging                 <- Insufficient packaging                 "no padding inside, the glass bottles broke"
+MISS 48%  Pallet shifted in transit              <- Insufficient packaging                 "the load moved when i braked, pallet tipped over in the back"
+MISS 47%  Pallet shifted in transit              <- Insufficient packaging                 "straps came loose and the stack slid against the wall"
+ok   70%  Rough handling at cross-dock           <- Rough handling at cross-dock           "came from the hub already dented, looks like the forklift hit it"
+ok   84%  Rough handling at cross-dock           <- Rough handling at cross-dock           "warehouse guys threw the cartons, corners all smashed before i loaded"

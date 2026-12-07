@@ -1,0 +1,17 @@
+{
+  "seconds": "47-72",
+  "asrMs": 2873,
+  "text": "Well and so the final buyer gave us our material back he rejected it and we haven't heard an answer from from them so we really don't know what happened why they returned the material and well we we don't know what's going on okay and when you found out that it failed who did you have to call text or check i have to go",
+  "failedDeliveryCauses": {
+    "cause": "Access restricted / gate code missing",
+    "conf": 0.5043579036758304,
+    "model": "Xenova/nli-deberta-v3-base",
+    "via": "running locally, downloaded from the Hub"
+  },
+  "allCauses": {
+    "cause": "Pickup window not confirmed",
+    "conf": 0.1842789930935829,
+    "model": "Xenova/nli-deberta-v3-base",
+    "via": "running locally, downloaded from the Hub"
+  }
+}

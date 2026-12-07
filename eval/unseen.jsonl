@@ -1,0 +1,30 @@
+{"type":"incorrect_address","cause":"Address typo at order entry","text":"GPS says this street doesnt exist, 4120 Mapel Ave, i think they wrote it wrong"}
+{"type":"incorrect_address","cause":"Address typo at order entry","text":"house number on the label is 1900 but the street ends at 1500"}
+{"type":"incorrect_address","cause":"Customer moved / old address","text":"lady here says the company moved out last spring, new tenants"}
+{"type":"incorrect_address","cause":"Customer moved / old address","text":"place is empty, for lease sign on the window, they relocated"}
+{"type":"incorrect_address","cause":"Suite/dock number missing","text":"big office tower, label just says the street, which floor?"}
+{"type":"incorrect_address","cause":"Suite/dock number missing","text":"there are like six units in this complex and no unit on the order"}
+{"type":"missed_pickup","cause":"Carrier late to dock","text":"shipper called, our truck still not there and they close the dock at four"}
+{"type":"missed_pickup","cause":"Carrier late to dock","text":"I'm stuck finishing the last route, i will get to the warehouse pickup like two hours late"}
+{"type":"missed_pickup","cause":"Driver shortage / no truck assigned","text":"nobody was put on this pickup today, two guys called in sick"}
+{"type":"missed_pickup","cause":"Driver shortage / no truck assigned","text":"we dont have a free truck for the afternoon pickup"}
+{"type":"missed_pickup","cause":"Pickup window not confirmed","text":"got to the supplier and they say nobody told them we were coming today"}
+{"type":"missed_pickup","cause":"Pickup window not confirmed","text":"the vendor never confirmed a time so the freight is not ready"}
+{"type":"failed_delivery","cause":"Receiving dock closed","text":"loading bay shut, sign says receiving hours 7 to 1"}
+{"type":"failed_delivery","cause":"Receiving dock closed","text":"warehouse door is down, they stopped receiving for the day"}
+{"type":"failed_delivery","cause":"No one available to sign","text":"front desk empty, need a signature and nobody is around"}
+{"type":"failed_delivery","cause":"No one available to sign","text":"the guy who receives went to lunch, nobody else can sign for it"}
+{"type":"failed_delivery","cause":"Access restricted / gate code missing","text":"security guard wont let me in, im not on the list"}
+{"type":"failed_delivery","cause":"Access restricted / gate code missing","text":"keypad at the entrance and no code on the paperwork"}
+{"type":"traffic_delay","cause":"Highway construction","text":"they closed two lanes for roadwork, traffic is not moving"}
+{"type":"traffic_delay","cause":"Highway construction","text":"detour because the bridge is under repair, adding 30 minutes"}
+{"type":"traffic_delay","cause":"Weather","text":"heavy rain and flooding on the road, going really slow"}
+{"type":"traffic_delay","cause":"Weather","text":"fog is so thick i cant see, driving 20 miles an hour"}
+{"type":"traffic_delay","cause":"Route overloaded (too many stops)","text":"still have nine deliveries and its already 3, no way i finish on time"}
+{"type":"traffic_delay","cause":"Route overloaded (too many stops)","text":"they gave me way too many drops today, im running behind"}
+{"type":"damaged_package","cause":"Insufficient packaging","text":"box was too thin, it ripped open and parts are falling out"}
+{"type":"damaged_package","cause":"Insufficient packaging","text":"no padding inside, the glass bottles broke"}
+{"type":"damaged_package","cause":"Pallet shifted in transit","text":"the load moved when i braked, pallet tipped over in the back"}
+{"type":"damaged_package","cause":"Pallet shifted in transit","text":"straps came loose and the stack slid against the wall"}
+{"type":"damaged_package","cause":"Rough handling at cross-dock","text":"came from the hub already dented, looks like the forklift hit it"}
+{"type":"damaged_package","cause":"Rough handling at cross-dock","text":"warehouse guys threw the cartons, corners all smashed before i loaded"}
