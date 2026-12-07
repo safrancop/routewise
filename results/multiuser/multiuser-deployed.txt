@@ -1,0 +1,27 @@
+RouteWise multi-user tests · 2026-12-07T20:16:01.903Z
+Server: http://localhost:4799 · Dispatcher A = Priya (browser 1) · Dispatcher B = Marcus (browser 2) · cases EX-2041, EX-2042
+
+M1 A takes a case; B, on another browser, sees it locked without reloading
+  ok   B sees "Take this case" before A acts
+  ok   server records Priya as owner  [saw: priya]
+  ok   B no longer sees a Take button (within 3.5 s, no reload)
+  ok   B sees Priya as the owner
+  => PASS (4/4 checks)
+
+M2 A and B press "Take" on the same case at the same moment
+  ok   exactly one owner on the server  [saw: priya]
+  ok   history shows exactly one "took the case"  [saw: Priya Nair took the case]
+  ok   both browsers show the same owner  [saw: Priya]
+  => PASS (3/3 checks)
+
+M3 The server itself refuses to move a case away from its owner
+  ok   PUT by Marcus that steals Priya's case is refused (403)  [saw: 403]
+  ok   Priya is still the owner
+  ok   a save based on an old copy is refused (409)  [saw: 409]
+  => PASS (3/3 checks)
+
+M4 Owner and history survive a reload
+  ok   after reload B still sees Priya on the case
+  => PASS (1/1 checks)
+
+Summary: M1 PASS · M2 PASS · M3 PASS · M4 PASS

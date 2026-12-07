@@ -7,6 +7,7 @@
 // - POST /api/classify          {text, causes?}          -> {cause, conf, model, via}
 // - POST /api/voice?type=<type> Float32 16 kHz           -> {text, cause, conf, model, asrModel, ms}
 // - GET  /api/recordings        list of real voice notes saved for the speech-model evaluation
+// - POST /api/testlog, GET /api/testlog   timings from user tests (open the desk as /?tester=Name)
 // - GET  /samples/v01.wav ...   recorded sample notes for the demo
 // State is kept in memory and written to DATA_DIR/state.json (on Hugging Face, DATA_DIR is a mounted Storage Bucket,
 // so it survives restarts). Postgres replaces the JSON file in the pilot.
@@ -142,6 +143,18 @@ http.createServer(async (req, res) => {
         } catch (e) { console.error('recording not saved', e.message); }
       }
       return send(res, 200, out);
+    }
+    // User tests: every timed task is appended here, so the timings survive "Reset demo data" between testers.
+    if (req.method === 'POST' && url.pathname === '/api/testlog') {
+      const j = JSON.parse((await readBody(req, 1e4)).toString() || '{}');
+      const row = { at: new Date().toISOString(), tester: String(j.tester || 'unnamed').slice(0, 40), actingAs: String(j.actingAs || ''), task: String(j.task || '').slice(0, 40), seconds: Number(j.seconds), caseId: j.caseId || null };
+      fs.appendFileSync(path.join(DATA_DIR, 'testlog.jsonl'), JSON.stringify(row) + '\n');
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/testlog') {
+      const f = path.join(DATA_DIR, 'testlog.jsonl');
+      const rows = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+      return send(res, 200, { count: rows.length, rows });
     }
     if (req.method === 'GET' && url.pathname === '/api/recordings') {
       const list = fs.readdirSync(REC_DIR).filter(f => f.endsWith('.json')).sort().map(f => JSON.parse(fs.readFileSync(path.join(REC_DIR, f), 'utf8')));

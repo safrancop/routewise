@@ -1381,6 +1381,7 @@ function doSend(mode){
     else cc.status='waiting';
   },mode==='resolve'?[`Sent customer update by ${ch} (simulated): ${label}`,'Marked resolved']:[`Sent customer update by ${ch} (simulated): ${label}`,'Set to waiting on carrier or customer'],'work');
   V.draft=null;
+  if(r.ok&&mode==='resolve')logTest('handle-one-case',secs,c.id);
   afterWrite(r,mode==='resolve'?(secs!==null?`Resolved in ${mmss(secs)}.`:'Resolved.'):'Update sent. Case is waiting.');
 }
 function openCase(id){
@@ -1393,7 +1394,7 @@ function openCase(id){
 function stopTest(){
   if(!V.test)return;
   const s=Math.round((now()-V.test.at)/1000);
-  S.tests[V.test.k].push(s);save();
+  S.tests[V.test.k].push(s);save();logTest(V.test.k==='find'?'find-urgent':'top-3-causes',s);
   toast(`Timer stopped at ${mmss(s)}.`);V.test=null;renderPill();if(V.tab==='insights')renderInsights();
 }
 
@@ -1530,6 +1531,9 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='noteIn'){doNote()}
   if(e.key==='Enter'&&e.target.id==='tryIn'){tryMsg()}
 });
+/* user tests: the desk is opened as /?tester=Name; each timed task goes to the server's test log */
+const TESTER=new URLSearchParams(location.search).get('tester')||'';
+function logTest(task,seconds,caseId){if(seconds==null)return;fetch('/api/testlog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tester:TESTER||'unnamed',actingAs:me().id,task,seconds,caseId})}).catch(()=>{})}
 function freshNow(){const raw=LS.get(KEY);if(raw){try{S=JSON.parse(raw)}catch(e){}}}
 ['click','change'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest&&e.target.closest('[data-a],button,select,input[type=checkbox]'))freshNow()},true));
 document.addEventListener('keydown',e=>{if(e.key==='Enter')freshNow()},true);

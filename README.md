@@ -4,14 +4,13 @@ One shared queue for failed deliveries. A driver reports a problem in one tap pl
 
 CS399 Innovating with AI, Bentley University, Fall 2026. Team: Samuel Franco, Nicolás Álvarez, Valentina López.
 
-- **Live app:** https://safrancop-routewise.hf.space (Space page: https://huggingface.co/spaces/safrancop/routewise)
-- **Before view** (the desk without voice notes, kept for the before/after comparison): https://safrancop-routewise.hf.space/before
-
-> The free Hugging Face Space sleeps after 48 hours without visitors. The first visit after that takes about a minute to wake it up. The data is kept.
+- **Run it:** `npm install && npm start`, then open http://localhost:4799 (about 2 minutes, see below). The two AI models need about 1.1 GB of memory, more than free cloud hosting allows, so for the course the desk runs on the team's laptop. `deploy/hf-space/` has a ready Docker Space for a paid Hugging Face plan, and the `Dockerfile` runs on any Docker host.
+- **Before view** (the desk without voice notes, kept for the before/after comparison): http://localhost:4799/before
+- **User tests:** open the desk as `http://localhost:4799/?tester=Name`. Each timed task (find the most urgent case, handle one case, name the top 3 causes) is saved to `data/testlog.jsonl` and listed at `/api/testlog`, and it survives "Reset demo data".
 
 ## Try it in 3 minutes
 
-1. Open the live app. Top right, **Acting as** sets who you are. Jamal is the manager. Priya and Marcus are dispatchers.
+1. Open the app. Top right, **Acting as** sets who you are. Jamal is the manager. Priya and Marcus are dispatchers.
 2. **Driver app** tab: pick a stop, tap a problem, press **Say what happened**, talk, then **Send to dispatch**. The case shows up in the queue with the cause the AI read from your voice.
 3. **Queue** tab: the top case is the most urgent. Open it to see why (each reason and its points).
 4. **Two people at once:** open the app on a second computer or phone. One person acts as Priya, the other as Marcus. Open the same unowned case and both press **Take this case**. Only one gets it. The other sees it locked within about 3 seconds, with no reload.
@@ -64,15 +63,17 @@ Need Chrome installed (set `CHROME` to its path if it is not in the default plac
 | Command | What it checks | Last result |
 |---|---|---|
 | `node tests/multiuser.mjs` | Two separate browsers: lock seen without reload (M1), same-moment Take (M2), server refuses stealing and stale saves (M3), data survives reload and restart (M4) | 4/4 PASS local |
-| `BASE=https://safrancop-routewise.hf.space node tests/multiuser.mjs` | M1-M4 against the live app (restart test skipped) | see `results/multiuser/` |
+| `BASE=http://localhost:4799 node tests/multiuser.mjs` | M1-M3 + reload against an already running desk | 4/4 PASS |
 | `npm start` then `node tests/mvp-tests.mjs` | The 4 MVP success metrics of Problem Statement #4 | 4/4 PASS |
-| `node eval/voice-eval.mjs` | Voice note → cause on the recorded notes | see `eval/` |
+| `node eval/voice-eval.mjs` | Voice note → cause on the recorded notes (synthetic voices) | 21/22 causes (Oct 2026) |
+| `node eval/unseen-eval.mjs` | Cause model on 30 messages never used for tuning | 25/30 with the tap, 18/30 without |
+| `INTERVIEW_WAV=... node eval/real-voice.mjs` | Speech-to-text on a real phone recording (interview, not in the repo) | see `eval/real-voice.txt` |
 
 Passing tests means the app passed those checks. It does not prove the product works for real dispatchers: that needs the user tests in the report.
 
 ## Deploy
 
-The Hugging Face Space builds from this repository at a pinned commit (its Dockerfile downloads `https://github.com/safrancop/routewise/archive/<commit>.tar.gz`). To deploy a new version: push here, then change the commit in the Space's Dockerfile. The Space mounts a Storage Bucket at `/data`.
+`deploy/hf-space/` is a Hugging Face Docker Space that builds from this repository at a pinned commit (it downloads `https://github.com/safrancop/routewise/archive/<commit>.tar.gz`). Docker Spaces need a paid Hugging Face plan; mount a Storage Bucket at `/data` so the desk survives restarts.
 
 Any Docker host works the same way: `docker build -t routewise . && docker run -p 7860:7860 -v $PWD/data:/data routewise`.
 
