@@ -1,0 +1,12 @@
+{"input": "audio/d01.wav", "expected": "The gate's locked at the storage place and there's no code on my sheet."}
+{"input": "audio/d02.wav", "expected": "I can't get in, the gate needs a keypad code and nobody gave us one."}
+{"input": "audio/d03.wav", "expected": "Locked gate again at the business park, no access code on the order."}
+{"input": "audio/d04.wav", "expected": "Security won't open the gate without a code, I'm stuck out front."}
+{"input": "audio/d05.wav", "expected": "The receptionist says the only person who can sign is out to lunch."}
+{"input": "audio/d06.wav", "expected": "Nobody here is allowed to sign for it, the manager left for the day."}
+{"input": "audio/d07.wav", "expected": "Receiving dock is closed, the sign says deliveries only until noon."}
+{"input": "audio/d08.wav", "expected": "Heavy snow on route two, I'm crawling, gonna be about an hour late."}
+{"input": "audio/d09.wav", "expected": "Freezing rain, the roads are like glass, I'm going really slow."}
+{"input": "audio/d10.wav", "expected": "I still have nine stops and it's almost four, I won't make them all."}
+{"input": "audio/d11.wav", "expected": "The pallet tipped over in the back, three boxes are smashed."}
+{"input": "audio/d12.wav", "expected": "The load shifted on that hard turn, a couple of cartons got crushed."}

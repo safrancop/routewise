@@ -1,0 +1,7 @@
+{
+  "name": "routewise-exception-desk-slice",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "test": "node tests/acceptance.mjs", "test:mvp": "node tests/mvp-tests.mjs" },
+  "dependencies": { "@huggingface/transformers": "^3.0.0", "playwright-core": "^1.50.0" }
+}

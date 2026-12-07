@@ -1,0 +1,12 @@
+[
+  {"id": "v01", "text": "The gate is locked and there's no code on the order. I've been waiting outside for ten minutes.", "cause": "Access restricted / gate code missing"},
+  {"id": "v02", "text": "Stuck behind a lane closure on ninety three, they've got the whole thing coned off. Gonna be about forty minutes late.", "cause": "Highway construction"},
+  {"id": "v03", "text": "Nobody's at receiving. I knocked, I called the number, no answer, the door is shut.", "cause": "Receiving dock closed"},
+  {"id": "v04", "text": "Two of the cartons are crushed on one side, looks like the pallet slid when I braked.", "cause": "Pallet shifted in transit"},
+  {"id": "v05", "text": "The label says Elm Street but there's no Elm Street in this town, the street name is spelled wrong.", "cause": "Address typo at order entry"},
+  {"id": "v06", "text": "It's a big medical plaza with four buildings and the label doesn't say which suite.", "cause": "Suite/dock number missing"},
+  {"id": "v07", "text": "Roads are pure ice out here, I'm doing twenty miles an hour, the snow hasn't stopped.", "cause": "Weather"},
+  {"id": "v08", "text": "The boxes are soaking wet and the cardboard is ripping open, they were packed really thin.", "cause": "Insufficient packaging"},
+  {"id": "v09", "text": "I've still got eleven stops left and it's already three o'clock, there's no way I finish the route.", "cause": "Route overloaded (too many stops)"},
+  {"id": "v10", "text": "The front desk says the person who signs for deliveries went home sick, nobody else can sign.", "cause": "No one available to sign"}
+]

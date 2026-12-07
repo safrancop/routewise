@@ -1,0 +1,10 @@
+{"input": "audio/v01.wav", "expected": "The gate is locked and there's no code on the order. I've been waiting outside for ten minutes."}
+{"input": "audio/v02.wav", "expected": "Stuck behind a lane closure on ninety three, they've got the whole thing coned off. Gonna be about forty minutes late."}
+{"input": "audio/v03.wav", "expected": "Nobody's at receiving. I knocked, I called the number, no answer, the door is shut."}
+{"input": "audio/v04.wav", "expected": "Two of the cartons are crushed on one side, looks like the pallet slid when I braked."}
+{"input": "audio/v05.wav", "expected": "The label says Elm Street but there's no Elm Street in this town, the street name is spelled wrong."}
+{"input": "audio/v06.wav", "expected": "It's a big medical plaza with four buildings and the label doesn't say which suite."}
+{"input": "audio/v07.wav", "expected": "Roads are pure ice out here, I'm doing twenty miles an hour, the snow hasn't stopped."}
+{"input": "audio/v08.wav", "expected": "The boxes are soaking wet and the cardboard is ripping open, they were packed really thin."}
+{"input": "audio/v09.wav", "expected": "I've still got eleven stops left and it's already three o'clock, there's no way I finish the route."}
+{"input": "audio/v10.wav", "expected": "The front desk says the person who signs for deliveries went home sick, nobody else can sign."}
