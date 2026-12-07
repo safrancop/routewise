@@ -4,7 +4,7 @@ One shared queue for failed deliveries. A driver reports a problem in one tap pl
 
 CS399 Innovating with AI, Bentley University, Fall 2026. Team: Samuel Franco, Nicolás Álvarez, Valentina López.
 
-- **Run it:** `npm install && npm start`, then open http://localhost:4799 (about 2 minutes, see below). The two AI models need about 1.1 GB of memory, more than free cloud hosting allows, so for the course the desk runs on the team's laptop. `deploy/hf-space/` has a ready Docker Space for a paid Hugging Face plan, and the `Dockerfile` runs on any Docker host.
+- **Run it:** `npm install && npm start`, then open http://localhost:4799. The two AI models need about 1.1 GB of memory, more than free cloud hosting allows, so for the course the desk runs on the team's laptop. `deploy/hf-space/` has a ready Docker Space for a paid Hugging Face plan, and the `Dockerfile` runs on any Docker host.
 - **Before view** (the desk without voice notes, kept for the before/after comparison): http://localhost:4799/before
 - **User tests:** open the desk as `http://localhost:4799/?tester=Name`. Each timed task (find the most urgent case, handle one case, name the top 3 causes) is saved to `data/testlog.jsonl` and listed at `/api/testlog`, and it survives "Reset demo data".
 
