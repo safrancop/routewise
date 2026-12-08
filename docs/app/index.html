@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snagline Desk · live demo</title>
+<link rel="icon" href="../img/logo-mark.svg">
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D5C46;color:#fff;font:17px/1.5 system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
+img{width:64px;border-radius:12px}
+a{color:#fff;font-weight:600}
+#down{display:none}
+</style>
+</head>
+<body>
+<div>
+  <img src="../img/logo-mark.svg" alt="">
+  <p id="up">Opening the Snagline Desk live demo…</p>
+  <div id="down">
+    <p>The live demo is resting right now.</p>
+    <p><a href="../files/Snagline-Demo.mp4">Watch the 6-minute demo video</a> · <a href="../">See our plan</a></p>
+  </div>
+</div>
+<script>
+// The demo runs on our own always-on machine. Change DEMO here if it moves; the printed QR keeps working.
+const DEMO = 'https://samuels-macbook-air-4.tailf9ba61.ts.net/';
+const t = setTimeout(fail, 6000);
+fetch(DEMO + 'api/health', {mode: 'no-cors', cache: 'no-store'})
+  .then(() => { clearTimeout(t); location.replace(DEMO + location.hash); })
+  .catch(fail);
+function fail(){ clearTimeout(t); document.getElementById('up').style.display='none'; document.getElementById('down').style.display='block'; }
+</script>
+</body>
+</html>
