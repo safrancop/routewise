@@ -1,0 +1,260 @@
+{
+  "ranAt": "2026-12-07T23:50:27.892Z",
+  "rows": [
+    {
+      "id": "SIM-1",
+      "name": "Rosa Delgado",
+      "who": "Warehouse supervisor, building-supply yard, 52, uses little software",
+      "read": 5200,
+      "note": "v06",
+      "type": "incorrect_address",
+      "stop": 1,
+      "slip": "opens-wrong-case",
+      "said": "It's a big medical plaza with four buildings and the label doesn't say which suite.",
+      "wanted": "Suite/dock number missing",
+      "steps": [
+        "T1: opened the 4th row first, went back to the top",
+        "T2: took the case"
+      ],
+      "topCase": "EX-2041",
+      "heard": "It's a big medical plaza with four buildings and the label doesn't say which suite it's a",
+      "aiCause": "Suite/dock number missing",
+      "aiConf": "96",
+      "flagged": false,
+      "aiRight": true,
+      "top3": "Suite/dock number missing",
+      "ok": true,
+      "tFind": 10,
+      "tHandle": 16,
+      "tCauses": 10
+    },
+    {
+      "id": "SIM-2",
+      "name": "Kevin Osei",
+      "who": "Business student, part-time courier dispatcher, 24",
+      "read": 1800,
+      "note": "v02",
+      "type": "traffic_delay",
+      "stop": 2,
+      "slip": null,
+      "said": "Stuck behind a lane closure on ninety three, they've got the whole thing coned off. Gonna be about forty minutes late.",
+      "wanted": "Highway construction",
+      "steps": [
+        "T2: took the case"
+      ],
+      "topCase": "EX-2041",
+      "heard": "Stuff behind the lane closure on 93 they've got the whole thing combed off gonna be about 40 minutes late stuck behind",
+      "aiCause": "Highway construction",
+      "aiConf": "75",
+      "flagged": false,
+      "aiRight": true,
+      "top3": "Highway construction",
+      "ok": true,
+      "tFind": 2,
+      "tHandle": 6,
+      "tCauses": 4
+    },
+    {
+      "id": "SIM-3",
+      "name": "Dana Whitcomb",
+      "who": "Former dispatcher at an HVAC distributor, 38",
+      "read": 2600,
+      "note": "v03",
+      "type": "failed_delivery",
+      "stop": 0,
+      "slip": null,
+      "said": "Nobody's at receiving. I knocked, I called the number, no answer, the door is shut.",
+      "wanted": "Receiving dock closed",
+      "steps": [
+        "T2: took the case"
+      ],
+      "topCase": "EX-2041",
+      "heard": "Nobody's at receiving. I knocked. I called the number. No answer. The door is shut. Nobody's.",
+      "aiCause": "Receiving dock closed",
+      "aiConf": "66",
+      "flagged": false,
+      "aiRight": true,
+      "top3": "",
+      "ok": true,
+      "tFind": 3,
+      "tHandle": 8,
+      "tCauses": 5
+    },
+    {
+      "id": "SIM-4",
+      "name": "Luis Paredes",
+      "who": "Delivery driver, 11 years, Spanish first language, 45",
+      "read": 4100,
+      "note": "v04",
+      "type": "damaged_package",
+      "stop": 0,
+      "slip": "wrong-type-first",
+      "said": "Two of the cartons are crushed on one side, looks like the pallet slid when I braked.",
+      "wanted": "Pallet shifted in transit",
+      "steps": [
+        "T2: took the case",
+        "T3: tapped Traffic delay by mistake, then changed to the right button"
+      ],
+      "topCase": "EX-2041",
+      "heard": "Two of the cartons are crushed on one side, looks like the pallet slid when I braked. Two of the cartons are",
+      "aiCause": "Pallet shifted in transit",
+      "aiConf": "96",
+      "flagged": false,
+      "aiRight": true,
+      "top3": "",
+      "ok": true,
+      "tFind": 4,
+      "tHandle": 13,
+      "tCauses": 8
+    },
+    {
+      "id": "SIM-5",
+      "name": "Megan Albright",
+      "who": "Customer-service rep, medical supply distributor, 31",
+      "read": 3300,
+      "note": "v10",
+      "type": "failed_delivery",
+      "stop": 1,
+      "slip": "reads-every-chip",
+      "said": "The front desk says the person who signs for deliveries went home sick, nobody else can sign.",
+      "wanted": "No one available to sign",
+      "steps": [
+        "T1: read every reason chip before choosing",
+        "T2: took the case"
+      ],
+      "topCase": "EX-2041",
+      "heard": "The front desk says the person who signs for deliveries went home sick nobody else can sign the front desk says the person who signs for deliveries went home sick nobody else",
+      "aiCause": "No one available to sign",
+      "aiConf": "69",
+      "flagged": false,
+      "aiRight": true,
+      "top3": "No one available to sign",
+      "ok": true,
+      "tFind": 8,
+      "tHandle": 10,
+      "tCauses": 7
+    }
+  ],
+  "testlog": [
+    {
+      "at": "2026-12-07T23:46:54.838Z",
+      "tester": "SIM-1",
+      "actingAs": "jamal",
+      "task": "find-urgent",
+      "seconds": 10,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:47:10.753Z",
+      "tester": "SIM-1",
+      "actingAs": "jamal",
+      "task": "handle-one-case",
+      "seconds": 16,
+      "caseId": "EX-2041"
+    },
+    {
+      "at": "2026-12-07T23:47:41.395Z",
+      "tester": "SIM-1",
+      "actingAs": "jamal",
+      "task": "top-3-causes",
+      "seconds": 10,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:47:47.187Z",
+      "tester": "SIM-2",
+      "actingAs": "jamal",
+      "task": "find-urgent",
+      "seconds": 2,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:47:52.814Z",
+      "tester": "SIM-2",
+      "actingAs": "jamal",
+      "task": "handle-one-case",
+      "seconds": 6,
+      "caseId": "EX-2041"
+    },
+    {
+      "at": "2026-12-07T23:48:11.179Z",
+      "tester": "SIM-2",
+      "actingAs": "jamal",
+      "task": "top-3-causes",
+      "seconds": 4,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:48:18.673Z",
+      "tester": "SIM-3",
+      "actingAs": "jamal",
+      "task": "find-urgent",
+      "seconds": 3,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:48:26.773Z",
+      "tester": "SIM-3",
+      "actingAs": "jamal",
+      "task": "handle-one-case",
+      "seconds": 8,
+      "caseId": "EX-2041"
+    },
+    {
+      "at": "2026-12-07T23:48:48.520Z",
+      "tester": "SIM-3",
+      "actingAs": "jamal",
+      "task": "top-3-causes",
+      "seconds": 5,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:48:59.007Z",
+      "tester": "SIM-4",
+      "actingAs": "jamal",
+      "task": "find-urgent",
+      "seconds": 4,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:49:11.548Z",
+      "tester": "SIM-4",
+      "actingAs": "jamal",
+      "task": "handle-one-case",
+      "seconds": 13,
+      "caseId": "EX-2041"
+    },
+    {
+      "at": "2026-12-07T23:49:39.867Z",
+      "tester": "SIM-4",
+      "actingAs": "jamal",
+      "task": "top-3-causes",
+      "seconds": 8,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:49:53.697Z",
+      "tester": "SIM-5",
+      "actingAs": "jamal",
+      "task": "find-urgent",
+      "seconds": 8,
+      "caseId": null
+    },
+    {
+      "at": "2026-12-07T23:50:03.856Z",
+      "tester": "SIM-5",
+      "actingAs": "jamal",
+      "task": "handle-one-case",
+      "seconds": 10,
+      "caseId": "EX-2041"
+    },
+    {
+      "at": "2026-12-07T23:50:27.194Z",
+      "tester": "SIM-5",
+      "actingAs": "jamal",
+      "task": "top-3-causes",
+      "seconds": 7,
+      "caseId": null
+    }
+  ]
+}

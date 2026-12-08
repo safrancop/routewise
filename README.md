@@ -1,4 +1,6 @@
-# RouteWise Exception Desk
+# Snagline Desk
+
+> Formerly "RouteWise" (working name). The product is now **Snagline Desk**; "RouteWise Distribution" is only the fictional client from the course problem statement, used as demo data. The repository keeps its old URL.
 
 One shared queue for failed deliveries. A driver reports a problem in one tap plus a short voice note. Two Hugging Face models turn the note into text and pick the cause. The case lands in a queue ranked by a score that shows its reasons. One dispatcher owns it, and everyone else sees it locked.
 
@@ -6,6 +8,7 @@ CS399 Innovating with AI, Bentley University, Fall 2026. Team: Samuel Franco, Ni
 
 - **Run it:** `npm install && npm start`, then open http://localhost:4799. The two AI models need about 1.1 GB of memory, more than free cloud hosting allows, so for the course the desk runs on the team's laptop. `deploy/hf-space/` has a ready Docker Space for a paid Hugging Face plan, and the `Dockerfile` runs on any Docker host.
 - **Before view** (the desk without voice notes, kept for the before/after comparison): http://localhost:4799/before
+- **Settings:** `.env.example` (all optional: `HF_TOKEN`, `PORT`, `DATA_DIR`). **Architecture diagram:** [docs/architecture.md](docs/architecture.md).
 - **User tests:** open the desk as `http://localhost:4799/?tester=Name`. Each timed task (find the most urgent case, handle one case, name the top 3 causes) is saved to `data/testlog.jsonl` and listed at `/api/testlog`, and it survives "Reset demo data".
 
 ## Try it in 3 minutes
@@ -68,6 +71,7 @@ Need Chrome installed (set `CHROME` to its path if it is not in the default plac
 | `node eval/voice-eval.mjs` | Voice note → cause on the recorded notes (synthetic voices) | 21/22 causes (Oct 2026) |
 | `node eval/unseen-eval.mjs` | Cause model on 30 messages never used for tuning | 25/30 with the tap, 18/30 without |
 | `INTERVIEW_WAV=... node eval/real-voice.mjs` | Speech-to-text on a real phone recording (interview, not in the repo) | see `eval/real-voice.txt` |
+| `node tests/user-tests-sim.mjs` | Five scripted AI personas do the 4 user-test tasks on the real app, with the real microphone path (simulated users, disclosed) | 5/5 finished, AI cause 5/5 |
 
 Passing tests means the app passed those checks. It does not prove the product works for real dispatchers: that needs the user tests in the report.
 
