@@ -313,6 +313,9 @@ table.kpi td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertic
 .legend span{border-radius:4px;padding:2px 8px;font-weight:700;color:#fff}
 .hand{background:var(--med-bg);border:1.5px solid var(--med);border-radius:8px;padding:12px 14px;margin-bottom:12px}
 .flag.hand-f{color:var(--med);background:var(--med-bg)}
+.flag.esc-f{color:#fff;background:var(--crit)}
+.escbox{border:2px solid var(--crit);border-radius:8px;padding:12px 14px;margin-bottom:14px;background:var(--panel)}
+.escbox p{margin:0 0 8px}.escrow{display:flex;gap:8px}.escrow input{flex:1;min-width:0}
 .acc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:14px;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel)}
 .acc b.num{font-size:20px}
 .undo{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1.5px dashed var(--ink);border-radius:10px;padding:10px 12px;font-size:14px}
@@ -328,25 +331,6 @@ table.kpi td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertic
 .trend.up{color:var(--crit);background:var(--crit-bg)}
 .trend.flat{color:var(--muted);background:var(--low-bg)}
 .exec .verdict{margin-top:14px;font-size:15.5px}
-/* site memory + evidence pack */
-.site{border-left:4px solid var(--sign);padding-left:14px!important;margin-left:-18px}
-.sitef,.snotes{list-style:none;margin:6px 0 0;padding:0;font-size:14px}
-.sitef li{padding:4px 0;border-top:1px solid var(--line)}
-.sitef li:first-child{border-top:0}
-.snotes li{background:var(--ok-bg);border:1.5px solid var(--ok);border-radius:6px;padding:8px 10px;margin-top:6px}
-.snotes small{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
-.site .warnr{background:var(--warn-bg);border:1.5px solid var(--high);border-radius:6px;padding:8px 10px;margin-top:8px;font-size:14px}
-.bygo{border:2px solid var(--high);background:var(--warn-bg);border-radius:12px;padding:10px 12px}
-.bygo b{font:700 17px var(--head);display:block}
-.bygo ul{margin:4px 0 0;padding-left:18px;font-size:14.5px}
-.bygo small{color:var(--muted);font-size:12.5px}
-.snote{display:inline-block;font-size:11.5px;font-weight:700;background:var(--warn-bg);color:var(--high);border-radius:4px;padding:0 6px;margin-left:6px}
-.nofix{color:var(--crit);font-weight:700} .hasfix{color:var(--ok);font-weight:700}
-.modal{position:fixed;inset:0;z-index:50;background:rgba(15,25,22,.55);display:grid;place-items:center;padding:20px}
-.mbox{background:var(--panel);color:var(--ink);border:2px solid var(--ink);border-radius:12px;width:100%;max-width:780px;max-height:calc(100vh - 40px);overflow:auto;padding:20px 22px}
-.mbox h3{font-size:24px}
-.mbox .preview{font:13.5px/1.55 ui-monospace,Consolas,monospace;margin-top:12px}
-@media print{body>*:not(#evi){display:none!important}#evi{position:static;background:none;padding:0}.mbox{border:0;max-height:none}.mbox .actions{display:none}}
 @media (max-width:860px){
   .msg{grid-template-columns:1fr}
   .ai{border-left:0;padding-left:0;border-top:1.5px solid var(--line);padding-top:12px}
@@ -418,12 +402,6 @@ table.kpi td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertic
 <div class="view" id="driverView" hidden><div id="driverBody"></div></div>
 <div class="ins" id="insView" hidden><div id="insBody"></div></div>
 <div id="toast" role="status" hidden></div>
-<div id="evi" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="eviH"><div class="mbox">
-  <h3 id="eviH">Evidence pack · for bill-back or dispute</h3>
-  <p class="sub" style="color:var(--muted);font-size:14px">Everything the desk knows about this failure, time-stamped, in one copy you can send to the customer, the carrier or finance.</p>
-  <div class="preview" id="eviText"></div>
-  <div class="actions"><button class="btn primary" data-a="evi-copy">Copy</button><button class="btn" data-a="evi-print">Print</button><button class="btn" data-a="evi-close">Close</button></div>
-</div></div>
 
 <script>
 'use strict';
@@ -771,49 +749,11 @@ function seed(){
     }
   });
   s.inbox=INBOX_SEED.map((m,i)=>({id:'M-'+(i+1),src:m.src,from:m.from,at:t-m.ago*M,text:m.text,status:'new'}));
-  priorCases(t).forEach(c=>s.cases.push(c));
-  s.sites=seedSites(t);
   return s;
-}
-/* Site memory: what dispatch learned about a customer site, shown to the next truck going there.
-   Two earlier failures make the repeat-failure story: Harbor Dental (fix now on file) and Old Colony Paper (no fix yet). */
-function priorCases(t){
-  const P=m=>t-m*M,DAYM=1440;
-  const specs=[
-    {id:'EX-1901',order:'RW-47702',cust:'Old Colony Paper',contact:'Ben Carvalho',city:'Brockton, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Luis Ortega',value:1500,tier:'Priority',items:'6 pallets of copy paper',type:'failed_delivery',cause:'Access restricted / gate code missing',det:8*DAYM,due:-(8*DAYM-480),owner:'marcus',
-      sig:[['Driver message',8*DAYM,'Gate is locked and there is no code on the order. Called the office, nobody picked up.'],['Carrier portal',8*DAYM-6,'Attempt 1 failed: access restricted.']],fx:'reattempt',done:'Re-attempted the next morning. The customer read the gate code over the phone.'},
-    {id:'EX-1902',order:'RW-47655',cust:'Harbor Dental Supply',contact:'Dana Whitfield',city:'Worcester, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Carlos Méndez',value:3900,tier:'Contract SLA',items:'10 cartons of exam gloves',type:'failed_delivery',cause:'Receiving dock closed',det:12*DAYM,due:-(12*DAYM-300),owner:'priya',
-      sig:[['Driver message',12*DAYM,'Dock door is down at 2:20 PM. Sign says receiving 8 to 2.'],['GPS export',12*DAYM-3,'Vehicle stopped at the Worcester site for 9 minutes, then left the stop.']],fx:'reschedule',done:'Rescheduled for the next morning before 2 PM.'}
-  ];
-  return specs.map(sp=>{
-    const c=blank(sp,t);
-    addH(c,c.detectedAt,'system',`Exception detected from ${sp.sig[0][0]}`,'system');
-    addH(c,P(sp.det-2),'system',`Auto-assigned to ${U(sp.owner).name}`,'assign');
-    addH(c,P(sp.det-40),sp.owner,`Note: ${sp.done}`,'note');
-    addH(c,P(sp.det-45),sp.owner,'Marked resolved','work');
-    c.status='resolved';c.resolvedAt=P(sp.det-45);c.fix={action:sp.fx,worked:true};
-    return c;
-  });
-}
-function seedSites(t){
-  const P=m=>t-m*M,n=(i,m,by,cause,text,fromCase)=>({id:'N-'+i,at:P(m),by,cause,text,fromCase});
-  return{
-    'Harbor Dental Supply':{notes:[n(1,50,'priya','Receiving dock closed','Dock receives 8 AM to 2 PM only. Deliver before 2.','EX-2041')]},
-    'Summit Ridge Pharmacy':{notes:[n(2,25,'ana','Suite/dock number missing','Receiving is at the back of Building B, dock 3.','EX-2042')]},
-    'Granite State Hardware':{notes:[n(3,100,'priya','No one available to sign','Front desk can sign. Ask for Tom.','EX-2047')]},
-    'Charles River Clinics':{notes:[n(4,15*1440,'marcus','Receiving dock closed','Use the loading zone on Lyman St. Receiving closes at noon.',null)]},
-    'Back Bay Legal Offices':{notes:[n(5,31*1440,'priya','Access restricted / gate code missing','Check in at the security desk with photo ID. Freight elevator at the rear, mailroom on 2.',null)]}
-  };
 }
 function load(){
   const raw=LS.get(KEY);
-  if(raw){try{const s=JSON.parse(raw);if(s&&s.v===2){
-    if(!s.sites){/* older desk state: add site memory and the two earlier failures, keep every case */
-      const t=now();s.sites=seedSites(t);priorCases(t).forEach(c=>{if(!s.cases.some(x=>x.id===c.id))s.cases.push(c)});
-      REMOTE.quiet=true;push(JSON.stringify(s));REMOTE.quiet=false;
-      if(!REMOTE.ok&&REMOTE.cache){try{return JSON.parse(REMOTE.cache)}catch(e){}}
-    }
-    return s}}catch(e){}}
+  if(raw){try{const s=JSON.parse(raw);if(s&&s.v===2)return s}catch(e){}}
   const s=seed();
   if(raw)REMOTE.reset=true;
   REMOTE.quiet=true;push(JSON.stringify(s));REMOTE.quiet=false;
@@ -1028,9 +968,7 @@ function tryMsg(){
 function drv(){return V.drv||(V.drv={stop:ROUTE[0].order,type:null,photo:false,last:null})}
 function renderDriver(){
   const d=drv(),mineRep=S.cases.filter(c=>c.signals.some(s=>s.src==='Driver app'));
-  const stops=ROUTE.map(r=>`<button class="stop" data-a="dstop" data-o="${r.order}" aria-pressed="${d.stop===r.order}"><b>${esc(r.cust)}</b>${siteOf(r.cust).notes.length?'<span class="snote">Site note</span>':''}<small>${esc(r.eta)} · ${esc(r.city)} · ${esc(r.order)}</small></button>`).join('');
-  const selStop=ROUTE.find(r=>r.order===d.stop)||ROUTE[0],sn=siteOf(selStop.cust).notes;
-  const bygo=sn.length?`<div class="bygo" role="note" id="byGo"><b>Before you go · ${esc(selStop.cust)}</b><ul>${sn.slice(-2).reverse().map(n=>`<li>${esc(n.text)}</li>`).join('')}</ul><small>From site memory · saved by ${esc(U(sn[sn.length-1].by).name)}, ${fmtDT(sn[sn.length-1].at)}</small></div>`:'';
+  const stops=ROUTE.map(r=>`<button class="stop" data-a="dstop" data-o="${r.order}" aria-pressed="${d.stop===r.order}"><b>${esc(r.cust)}</b><small>${esc(r.eta)} · ${esc(r.city)} · ${esc(r.order)}</small></button>`).join('');
   const big=Object.keys(TYPES).map(t=>`<button data-a="dtype" data-t="${t}" aria-pressed="${d.type===t}">${TYPES[t].name.replace(' attempt','')}</button>`).join('');
   let body;
   if(d.last){
@@ -1041,7 +979,7 @@ function renderDriver(){
       ${d.undo&&now()-d.last.at<10000?`<div class="undo"><span>Tapped the wrong problem?</span><button class="btn sm" data-a="dundo">Undo (${Math.ceil((10000-(now()-d.last.at))/1000)} s)</button></div>`:''}
       <button class="sendbig" data-a="dnew" style="background:var(--ink)">Report another problem</button>`;
   }else{
-    body=`<h4>Which stop?</h4>${stops}${bygo}
+    body=`<h4>Which stop?</h4>${stops}
       <h4 style="margin-top:4px">What went wrong?</h4><div class="big5">${big}</div>
       ${voiceHtml(d)}
       <button class="photo" data-a="dphoto">${d.photo?'<span class="thumb"></span><span>Photo attached · IMG_0412.jpg</span>':'<span style="font-size:22px">+</span><span>Add a photo (optional)</span>'}</button>
@@ -1247,8 +1185,10 @@ function renderQueue(){
   const un=open.filter(c=>!c.owner).length;
   const wait=open.filter(c=>c.status==='waiting').length;
   const mineN=open.filter(mine).length;
+  const escN=open.filter(c=>c.escalated).length;
   $('#qSum').textContent=open.length?`${crit} critical, ${un} without an owner. Highest priority first.`:'No open exceptions.';
   const F=[['open','All open',open.length],['un','Unassigned',un],['mine','Mine',mineN],['waiting','Waiting',wait],['resolved','Resolved',recent.length]];
+  if(me().mgr||escN)F.splice(1,0,['esc','Escalated',escN]);
   $('#qFilters').innerHTML=F.map(f=>`<button class="fchip" data-a="filter" data-f="${f[0]}" aria-pressed="${V.filter===f[0]}">${f[1]}<b>${f[2]}</b></button>`).join('');
   const pend=inboxOpen();
   $('#qAssign').innerHTML=(pend&&!me().viewer?`<button class="inboxnote" data-a="tab" data-t="inbox"><span>${pend} new message${pend>1?'s':''} waiting for a person to confirm the AI's reading</span><span>Open AI inbox</span></button>`:'')+((me().mgr&&un)?`<button class="btn sm assignall" data-a="assign-all">Assign the ${un} unowned exception${un>1?'s':''} by workload</button>`:'');
@@ -1256,6 +1196,7 @@ function renderQueue(){
   if(V.filter==='un')list=open.filter(c=>!c.owner);
   if(V.filter==='mine')list=open.filter(mine);
   if(V.filter==='waiting')list=open.filter(c=>c.status==='waiting');
+  if(V.filter==='esc')list=open.filter(c=>c.escalated);
   if(V.type!=='all')list=list.filter(c=>c.type===V.type);
   const q=V.q.trim().toLowerCase();
   if(q)list=list.filter(c=>(c.ship.order+' '+c.ship.customer+' '+c.id).toLowerCase().includes(q));
@@ -1281,7 +1222,7 @@ function rowHtml(c){
     <div class="r1"><span class="rid">${esc(c.ship.order)}</span><span class="rcust">${esc(c.ship.customer)}</span>${c.status==='resolved'?'':`<span class="rscore" title="Priority score">${p.total}</span>`}</div>
     <div class="r2"><span>${TYPES[c.type].name}${c.voiceText?` · <b title="From the driver's voice note">🎙 ${esc(c.cause)}</b>`:''}</span><span class="due ${d<0&&c.status!=='resolved'?'late':''}">${due}</span></div>
     ${chips?`<div class="chips">${chips}</div>`:''}
-    <div class="r3">${stHtml}${ownerHtml(c)}${isStale(c)?'<span class="flag">Customer update out of date</span>':''}${c.handoff&&c.status!=='resolved'?`<span class="flag hand-f">Hand-off asked by ${esc(U(c.handoff.from).name.split(' ')[0])}</span>`:''}</div>
+    <div class="r3">${stHtml}${ownerHtml(c)}${isStale(c)?'<span class="flag">Customer update out of date</span>':''}${c.handoff&&c.status!=='resolved'?`<span class="flag hand-f">Hand-off asked by ${esc(U(c.handoff.from).name.split(' ')[0])}</span>`:''}${c.escalated&&c.status!=='resolved'?'<span class="flag esc-f">Escalated to manager</span>':''}</div>
   </button>`;
 }
 
@@ -1296,75 +1237,6 @@ function emptyCase(){
   <div class="legend" aria-label="Score legend"><span style="background:var(--crit)">Critical 75+</span><span style="background:var(--high)">High 50-74</span><span style="background:var(--med)">Medium 30-49</span><span style="background:var(--low)">Low under 30</span></div>
   ${top.length?`<p style="margin-top:12px"><b>Start with:</b> ${top.map(x=>`<button class="link" data-a="open" data-id="${x.c.id}">${esc(x.c.ship.customer)}</button> (${x.p.total})`).join(', ')}</p>`:''}</div>`;
 }
-/* ---------- site memory (prevent) ---------- */
-const siteOf=name=>((S.sites||{})[name])||{notes:[]};
-const siteFails=(name,days)=>{const t=now();return S.cases.filter(x=>x.ship.customer===name&&(!days||t-x.detectedAt<days*D)).sort((a,b)=>b.detectedAt-a.detectedAt)};
-function siteHtml(c){
-  const name=c.ship.customer;if(/^Synthetic account/.test(name))return '';
-  const st=siteOf(name),f=siteFails(name),others=f.filter(x=>x.id!==c.id),same=others.filter(x=>x.cause===c.cause);
-  const canSave=!me().viewer&&(mine(c)||me().mgr);
-  return `<div class="sec site" id="siteMem"><h3>Site memory · ${esc(name)}</h3>
-    <p class="sub">${f.length} failure${f.length===1?'':'s'} recorded at this site. A fix saved here shows up for the next truck going to ${esc(name)}.</p>
-    ${others.length?`<ul class="sitef">${others.slice(0,4).map(x=>`<li><button class="link" data-a="open" data-id="${x.id}">${x.id}</button> · ${fmtDT(x.detectedAt)} · ${esc(x.cause)}${x.status==='resolved'?' · resolved':''}</li>`).join('')}</ul>`:''}
-    ${same.length&&!st.notes.length?`<div class="warnr"><b>Repeat failure.</b> Same cause as ${same.length} earlier failure${same.length===1?'':'s'} here, and no fix is on file. Save one so the next truck does not fail the same way.</div>`:''}
-    ${st.notes.length?`<ul class="snotes" aria-label="Saved fixes">${st.notes.slice().reverse().map(n=>`<li><b>${esc(n.text)}</b><small>${esc(n.cause||'')} · saved by ${esc(U(n.by).name)}, ${fmtDT(n.at)}${n.fromCase?' from '+esc(n.fromCase):''}</small></li>`).join('')}</ul>`:'<p class="sub" style="margin:8px 0 0">No fix saved for this site yet.</p>'}
-    ${canSave?`<div class="notewrap"><input id="siteIn" type="text" placeholder="Save a fix for the next delivery" aria-label="Save a fix for the next delivery"><button class="btn sm primary" data-a="site-save">Save fix</button></div>`:`<p class="sub" style="margin:8px 0 0">The case owner or a manager can save a fix here.</p>`}
-  </div>`;
-}
-function doSiteSave(){
-  const c=cur(),i=$('#siteIn');if(!c||!i||!i.value.trim())return;
-  const tx=i.value.trim().slice(0,240),name=c.ship.customer;
-  const r=write(c,cc=>{
-    if(!(cc.owner===me().id||me().mgr))return false;
-    S.sites=S.sites||{};const st=S.sites[name]||(S.sites[name]={notes:[]});
-    st.notes.push({id:'N-'+now().toString(36),at:now(),by:me().id,cause:cc.cause,text:tx,fromCase:cc.id});
-  },`Saved a fix to site memory: ${tx}`,'work');
-  afterWrite(r,`Fix saved. The next truck to ${name} will see it.`);
-}
-function repeatHtml(){
-  const t=now(),m={};
-  S.cases.filter(c=>t-c.detectedAt<30*D&&!/^Synthetic account/.test(c.ship.customer)).forEach(c=>{const x=m[c.ship.customer]||(m[c.ship.customer]={name:c.ship.customer,list:[]});x.list.push(c)});
-  const rows=Object.values(m).filter(x=>x.list.length>=2).sort((a,b)=>b.list.length-a.list.length);
-  const fixed=rows.filter(x=>siteOf(x.name).notes.length).length;
-  return `<div class="isec" id="repeatFails"><h3>Repeat failures: ${rows.length} site${rows.length===1?'':'s'} failed twice or more in 30 days</h3>
-    <p class="lead">${fixed} of ${rows.length} have a fix on file in site memory. A site with no fix is the next failed delivery waiting to happen.</p>
-    ${rows.length?`<table class="kpi"><thead><tr><th>Site</th><th>Failures</th><th>Causes</th><th>Fix on file</th></tr></thead><tbody>${rows.map(x=>{const l=x.list.sort((a,b)=>b.detectedAt-a.detectedAt),cs=[...new Set(l.map(c=>c.cause))],has=siteOf(x.name).notes.length;
-      return `<tr><td><button class="link" data-a="open" data-id="${l[0].id}">${esc(x.name)}</button></td><td class="big">${l.length}</td><td>${cs.map(esc).join('; ')}</td><td class="${has?'hasfix':'nofix'}">${has?'Yes':'No fix yet'}</td></tr>`}).join('')}</tbody></table>`:''}
-  </div>`;
-}
-/* ---------- evidence pack (prove) ---------- */
-const fmtFull=ts=>new Date(ts).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
-function evidenceText(c){
-  const s=c.ship,L=[];
-  L.push(`EVIDENCE PACK · ${c.id} · ${TYPES[c.type].name}`,`Prepared ${fmtFull(now())} by ${me().name}, Snagline`,'');
-  L.push('SHIPMENT',`Order: ${s.order}`,`Customer: ${s.customer} (${s.contact}), ${s.city}`,`Contents: ${s.items}`,`Order value: ${money(s.value)} · Service level: ${s.tier}`,`Carrier: ${s.carrier} · Driver: ${s.driver||'Not recorded'}`,`Promised by: ${fmtFull(c.dueAt)} · Attempt ${c.attempt||1}`,'');
-  L.push('TIMELINE (oldest first)');
-  [...c.signals].sort((a,b)=>a.at-b.at).forEach(g=>L.push(`${fmtFull(g.at)} · ${g.src}: ${g.text}`));
-  if(c.voiceText)L.push(`Driver voice note, transcribed: "${c.voiceText}"`);
-  if(!c.signals.length)L.push('No signals recorded.');
-  L.push('','CAUSE FILED',c.cause);
-  const how=c.history.filter(h=>/Cause from the voice note|Classified as|AI suggested|changed it to/.test(h.text));
-  how.length?how.forEach(h=>L.push(`How: ${h.text} (${fmtFull(h.at)})`)):L.push('How: filed by dispatch from the signals above.');
-  const prev=siteFails(s.customer).filter(x=>x.id!==c.id);
-  if(prev.length)L.push(`Earlier failures at this site: ${prev.map(x=>`${x.id} (${fmtDT(x.detectedAt)}, ${x.cause})`).join('; ')}`);
-  L.push('','OWNER AND ACTIONS',`Owner: ${c.owner?U(c.owner).name:'Unassigned'} · Status: ${c.status==='open'?'Open':STATUS[c.status]}`);
-  c.history.forEach(h=>L.push(`${fmtFull(h.at)} · ${U(h.by).name}: ${h.text}`));
-  L.push('','CUSTOMER UPDATES SENT');
-  c.updates.length?c.updates.forEach(u=>L.push(`${fmtFull(u.at)} · ${u.channel} · ${U(u.by).name}: ${u.text}`)):L.push('None sent yet.');
-  L.push('','Demo data. Messages to customers, drivers and carriers are simulated. In a pilot, GPS and carrier events come from the distributor\'s own systems.');
-  return L.join('\n');
-}
-function openEvidence(){
-  const c=cur();if(!c)return;
-  V.evi=evidenceText(c);V.eviFrom=document.activeElement;
-  $('#eviText').textContent=V.evi;$('#evi').hidden=false;$('#evi [data-a="evi-copy"]').focus({preventScroll:true});$('#evi .mbox').scrollTop=0;
-}
-function closeEvidence(){$('#evi').hidden=true;if(V.eviFrom&&V.eviFrom.focus)V.eviFrom.focus()}
-function copyEvidence(){
-  const done=()=>toast('Evidence pack copied.');
-  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(V.evi||'').then(done,()=>{fallbackCopy();done()});else{fallbackCopy();done()}
-}
-function fallbackCopy(){const r=document.createRange();r.selectNodeContents($('#eviText'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);try{document.execCommand('copy')}catch(e){}}
 function renderCase(){
   const el=$('#casePane'),c=cur();
   if(!c){el.innerHTML=emptyCase();return}
@@ -1387,8 +1259,7 @@ function renderCase(){
     <div class="badges"><span class="tier t-${p.tier}">${p.name}${done?'':' '+p.total}</span><span class="typ">${TYPES[c.type].name}</span>
       <span class="st ${c.status==='open'?(c.owner?'':'unassigned'):c.status}">${c.status==='open'?(c.owner?'Not started':'Unassigned'):STATUS[c.status]}</span>
       ${done?'':`<span class="due ${d<0?'late':''}"><b>${d<0?'Overdue by '+dur(d):'Due in '+dur(d)}</b></span>`}
-      <span class="num" style="color:var(--muted);font-size:14px">Version ${c.version}</span>
-      <button class="btn sm" data-a="evidence" style="margin-left:auto">Evidence pack</button></div>
+      ${c.escalated&&!done?'<span class="flag esc-f">Escalated to manager</span>':''}<span class="num" style="color:var(--muted);font-size:14px">Version ${c.version}</span></div>
   </div>
   ${banner}
   <div class="cols">
@@ -1397,7 +1268,6 @@ function renderCase(){
         <ul class="sig">${sigs||'<li><p>Synthetic history record.</p></li>'}</ul>
         ${edit?`<div class="ask"><button class="btn sm" data-a="ask" data-w="driver">Ask the driver for status</button><button class="btn sm" data-a="ask" data-w="carrier">Ask the carrier for status</button></div>`:''}
       </div>
-      ${siteHtml(c)}
       <div class="sec"><h3>Why it ranks here</h3>${why}</div>
       <div class="sec"><h3>Shipment</h3><dl class="ship">
         <dt>Order</dt><dd>${esc(s.order)}</dd><dt>Contact</dt><dd>${esc(s.contact)}</dd><dt>Destination</dt><dd>${esc(s.city)}</dd>
@@ -1405,13 +1275,20 @@ function renderCase(){
         <dt>Contents</dt><dd>${esc(s.items)}</dd><dt>Order value</dt><dd>${money(s.value)}</dd><dt>Service level</dt><dd>${esc(s.tier)}</dd>
         <dt>Promised by</dt><dd>${fmtDT(c.dueAt)}</dd><dt>Detected</dt><dd>${fmtDT(c.detectedAt)}</dd></dl></div>
     </div>
-    <div>${nextStepHtml(c,edit,done,stale,conflict)}</div>
+    <div>${escHtml(c,edit,done)}${nextStepHtml(c,edit,done,stale,conflict)}</div>
   </div>
   <div class="full"><div class="sec"><h3>Case history</h3><p class="sub">Every change is added in order and never edited. Version numbers show the order.</p>
     <ul class="hist-list">${[...c.history].reverse().map(h=>`<li><span class="ver">v${h.v}</span><div>${esc(h.text)}<small>${esc(U(h.by).name)}${h.by==='system'?'':''}, ${fmtDT(h.at)}</small></div></li>`).join('')||'<li><span></span><div>No history recorded for this synthetic record.</div></li>'}</ul>
     ${edit?`<div class="notewrap"><input id="noteIn" type="text" placeholder="Add an internal note" aria-label="Internal note"><button class="btn sm" data-a="note">Add note</button></div>`:''}
   </div></div>`;
   if(edit)updatePreview();
+}
+function escHtml(c,edit,done){
+  if(done)return '';
+  const e=c.escalated;
+  if(e)return `<div class="escbox" role="status"><p><b>Escalated to manager</b> by ${esc(U(e.by).name)}, ${ago(e.at)}${e.reason?`: ${esc(e.reason)}`:''}.</p>${me().mgr?'<button class="btn primary sm" data-a="esc-done">Mark handled</button>':'<p class="sub" style="margin:0">The manager sees it in the Escalated list.</p>'}</div>`;
+  if(!edit)return '';
+  return `<div class="escbox" style="border-color:var(--line)"><p><b>Need the manager?</b> Escalate it. You stay the owner.</p><div class="escrow"><input id="escIn" type="text" maxlength="140" placeholder="Short reason (optional)" aria-label="Reason for escalating"><button class="btn sm" data-a="escalate">Escalate to manager</button></div></div>`;
 }
 function nextStepHtml(c,edit,done,stale,conflict){
   if(done){
@@ -1500,6 +1377,17 @@ function doHand(yes){
   const r=write(c,cc=>{if(cc.owner!==me().id)return false;if(yes)cc.owner=to;cc.handoff=null},yes?`${me().name} handed the case to ${U(to).name}`:`${me().name} kept the case. Hand-off declined`,'assign');
   V.draft=null;afterWrite(r,yes?`${U(to).name} owns the case now.`:'You kept the case.');
 }
+function doEscalate(){
+  const c=cur();if(!c||!mine(c))return;
+  const i=$('#escIn'),why=i?i.value.trim().slice(0,140):'';
+  const r=write(c,cc=>{if(cc.owner!==me().id||cc.escalated)return false;cc.escalated={by:me().id,at:now(),reason:why}},`${me().name} escalated the case to the manager${why?': '+why:''}`,'request');
+  afterWrite(r,'Escalated. The manager sees it now.');
+}
+function doEscDone(){
+  const c=cur();if(!c||!c.escalated||!me().mgr)return;
+  const r=write(c,cc=>{if(!cc.escalated)return false;cc.escalated=null},`${me().name} marked the escalation as handled`,'work');
+  afterWrite(r,'Escalation marked as handled.');
+}
 function doNote(){
   const c=cur(),i=$('#noteIn');if(!c||!i||!i.value.trim())return;
   const r=write(c,cc=>{if(cc.owner!==me().id)return false},`Note: ${i.value.trim()}`,'note');
@@ -1581,7 +1469,6 @@ function renderInsights(){
   $('#insBody').innerHTML=`
     <h2>Insights</h2><p class="lead">Synthetic data. Shows why exceptions repeat and which fixes work.</p>
     ${whyHtml()}
-    ${repeatHtml()}
     ${execHtml()}
     <div class="isec"><h3>Scorecard against the project KPIs</h3>
       <table class="kpi"><thead><tr><th>KPI</th><th>Target</th><th>Now</th><th>Result</th></tr></thead><tbody>
@@ -1642,11 +1529,8 @@ document.addEventListener('click',e=>{
     case 'request':doRequest();break;
     case 'ask':askParty(el.dataset.w);break;
     case 'note':doNote();break;
-    case 'site-save':doSiteSave();break;
-    case 'evidence':openEvidence();break;
-    case 'evi-copy':copyEvidence();break;
-    case 'evi-print':window.print();break;
-    case 'evi-close':closeEvidence();break;
+    case 'escalate':doEscalate();break;
+    case 'esc-done':doEscDone();break;
     case 'send':doSend(el.dataset.m);break;
     case 'ack':{const c=cur();if(c){V.base=c.version;renderCase()}break}
     case 'period':V.period=+el.dataset.d;renderInsights();break;
@@ -1669,8 +1553,7 @@ document.addEventListener('input',e=>{
   if(t.id==='search'){V.q=t.value;renderQueue()}
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){$('#menu').hidden=true;if(!$('#evi').hidden)closeEvidence()}
-  if(e.key==='Enter'&&e.target.id==='siteIn'){doSiteSave()}
+  if(e.key==='Escape'){$('#menu').hidden=true}
   if(e.key==='Enter'&&e.target.id==='noteIn'){doNote()}
   if(e.key==='Enter'&&e.target.id==='tryIn'){tryMsg()}
 });

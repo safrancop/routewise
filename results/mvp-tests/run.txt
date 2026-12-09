@@ -1,5 +1,5 @@
 RouteWise Exception Desk · MVP Success Metric tests (Problem Statement #4)
-Run 2026-12-09T01:30:12.959Z
+Run 2026-12-09T02:05:02.294Z
 
 TEST 1 Most urgent case in under 1 minute
   Input:  Demo data (open exceptions, mixed due times and customers). Jamal opens the Queue.
@@ -38,7 +38,7 @@ TEST 4 Recurring causes on the dashboard
   Expect: Panel "Why deliveries failed today" names the top cause with a count out of 12; the 30-day view lists the top 3 recurring causes with count, % and the most affected carrier.
   ok   top cause named with a count out of 12  [saw: Why deliveries failed today: Access restricted / gate code missing (4 of 12)]
   ok   top cause is the gate code  [saw: Access restricted / gate code missing (4 of 12)]
-  ok   top 3 recurring causes listed  [saw: Carrier late to dock Missed pickup. 11 | Receiving dock closed Failed delivery  | Address typo at order entry Incorrect ]
+  ok   top 3 recurring causes listed  [saw: Carrier late to dock Missed pickup. 11 | Address typo at order entry Incorrect  | Receiving dock closed Failed delivery ]
   ok   each shows count, % and carrier
   => PASS (4/4 checks)
 

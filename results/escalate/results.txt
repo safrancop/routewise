@@ -1,0 +1,14 @@
+Escalate to manager · 2026-12-09T02:02:47.361Z
+Case EX-2043, owner Priya (browser A); manager Jamal (browser B)
+ok   manager sees an Escalated chip at 0 before
+ok   server stores the escalation  [saw: {"by":"priya","at":1796781752659,"reason":"Customer threatens to cancel the contract"}]
+ok   owner is unchanged (Priya)  [saw: priya]
+ok   manager sees chip count 1 and the flag without reload (1.6 s)
+ok   manager cleared the escalation
+ok   history has the escalation line
+ok   history has the handled line
+ok   owner still Priya after the manager acted  [saw: priya]
+ok   no page errors
+ok   driver voice note written down and cause filed
+
+Result: 10/10 PASS
