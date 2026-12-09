@@ -10,6 +10,7 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0D5C4
 img{width:64px;border-radius:12px}
 a{color:#fff;font-weight:600}
 #down{display:none}
+.btn{display:inline-block;background:#fff;color:#0D5C46;padding:16px 28px;border-radius:10px;font-size:20px;text-decoration:none}
 </style>
 </head>
 <body>
@@ -17,14 +18,15 @@ a{color:#fff;font-weight:600}
   <img src="../img/logo-mark.svg" alt="">
   <p id="up">Opening the Snagline Desk live demo…</p>
   <div id="down">
-    <p>The live demo is resting right now.</p>
-    <p><a href="../files/Snagline-Demo.mp4">Watch the 6-minute demo video</a> · <a href="../">See our plan</a></p>
+    <p><a id="go" class="btn" href="https://samuels-macbook-air-4.tailf9ba61.ts.net/">Open the live demo</a></p>
+    <p style="font-size:15px">If it does not load: <a href="../files/Snagline-Demo.mp4">watch the 6-minute demo video</a> · <a href="../">see our plan</a></p>
   </div>
 </div>
 <script>
 // The demo runs on our own always-on machine. Change DEMO here if it moves; the printed QR keeps working.
 const DEMO = 'https://samuels-macbook-air-4.tailf9ba61.ts.net/';
-const t = setTimeout(fail, 6000);
+const t = setTimeout(fail, 4000);
+document.getElementById('go').href = DEMO + location.hash;
 fetch(DEMO + 'api/health', {mode: 'no-cors', cache: 'no-store'})
   .then(() => { clearTimeout(t); location.replace(DEMO + location.hash); })
   .catch(fail);
