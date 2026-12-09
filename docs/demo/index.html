@@ -1,0 +1,1681 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>
+/* Snagline online demo: no server. Everything the server did now happens in this browser. */
+(function(){
+  const KEY='snagline-demo-desk', MANAGERS=new Set(['jamal']);
+  const CAUSES={
+  'Address typo at order entry': 'the street address is misspelled or does not exist',
+  'Customer moved / old address': 'the customer moved and the address is old',
+  'Suite/dock number missing': 'the suite, unit or building number is missing',
+  'Carrier late to dock': 'the carrier truck arrived late for pickup',
+  'Driver shortage / no truck assigned': 'no driver or truck was assigned',
+  'Pickup window not confirmed': 'the pickup time was never confirmed',
+  'Receiving dock closed': 'the receiving dock is closed',
+  'No one available to sign': 'the person who signs for deliveries is not available',
+  'Access restricted / gate code missing': 'the gate is locked or the access code is missing',
+  'Highway construction': 'road construction or a detour is causing a delay',
+  'Weather': 'bad weather like snow, rain or ice is causing a delay',
+  'Route overloaded (too many stops)': 'the driver has too many stops and is behind schedule',
+  'Insufficient packaging': 'the packaging was weak, torn or wet',
+  'Pallet shifted in transit': 'the pallet shifted or was crushed in the truck',
+  'Rough handling at cross-dock': 'the package was dropped or handled roughly at the warehouse',
+};
+  const CAUSES_OF={
+  incorrect_address: ['Address typo at order entry', 'Customer moved / old address', 'Suite/dock number missing'],
+  missed_pickup: ['Carrier late to dock', 'Driver shortage / no truck assigned', 'Pickup window not confirmed'],
+  failed_delivery: ['Receiving dock closed', 'No one available to sign', 'Access restricted / gate code missing'],
+  traffic_delay: ['Highway construction', 'Weather', 'Route overloaded (too many stops)'],
+  damaged_package: ['Insufficient packaging', 'Pallet shifted in transit', 'Rough handling at cross-dock'],
+};
+  const CAUSE_OF=Object.fromEntries(Object.entries(CAUSES).map(([c,h])=>[h,c]));
+  const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{rev:0,state:null}}catch(e){return{rev:0,state:null}}};
+  function ownerViolation(prev,next,by){
+    if(!prev||!Array.isArray(prev.cases))return null;
+    const old=new Map(prev.cases.map(c=>[c.id,c]));
+    for(const c of next.cases||[]){const o=old.get(c.id);if(!o||!o.owner||o.owner===c.owner)continue;if(by===o.owner||MANAGERS.has(by)||by==='system')continue;return c.id}
+    return null;
+  }
+  function state(method,url,body){
+    const db=load(),since=new URL(url,location.href).searchParams.get('since');
+    if(method==='GET'){if(since===String(db.rev))return[200,{rev:db.rev,same:true}];return[200,{rev:db.rev,state:db.state}]}
+    if(!body||!body.state)return[400,{error:'missing state'}];
+    if(body.reset!==true){
+      if(body.baseRev!==db.rev)return[409,{error:'stale',rev:db.rev,state:db.state}];
+      const bad=ownerViolation(db.state,body.state,String(body.by||''));
+      if(bad)return[403,{error:'case '+bad+' belongs to someone else',rev:db.rev,state:db.state}];
+    }
+    const rev=db.rev+1;localStorage.setItem(KEY,JSON.stringify({rev,state:body.state}));return[200,{rev}];
+  }
+  window.__snagState=state;
+
+  /* the AI: loaded on demand by the module script below */
+  let ready;const aiReady=new Promise(r=>ready=r);window.__snagAIReady=ready;
+  const badge=t=>{const b=document.getElementById('snagAI');if(b)b.textContent=t};
+  window.__snagBadge=badge;
+  async function classify(text,causes){
+    const m=await aiReady,hyp=causes&&causes.length?causes.map(c=>CAUSES[c]).filter(Boolean):Object.values(CAUSES);
+    const r=await (await m.clf())(text,hyp,{hypothesis_template:'{}.'});
+    return{cause:CAUSE_OF[r.labels[0]],conf:r.scores[0],model:'Xenova/nli-deberta-v3-base',via:'running in your browser, downloaded from the Hub'};
+  }
+  async function bodyBytes(b){if(!b)return new ArrayBuffer(0);if(b instanceof ArrayBuffer)return b;if(ArrayBuffer.isView(b))return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);if(b instanceof Blob)return b.arrayBuffer();return new TextEncoder().encode(String(b)).buffer}
+  const json=(code,obj)=>new Response(JSON.stringify(obj),{status:code,headers:{'Content-Type':'application/json'}});
+  const realFetch=window.fetch.bind(window);
+  window.fetch=async function(input,init){
+    init=init||{};const raw=typeof input==='string'?input:(input&&input.url)||String(input);
+    if(!raw.startsWith('/'))return realFetch(input,init);
+    const u=new URL(raw,location.origin),p=u.pathname,method=(init.method||'GET').toUpperCase();
+    if(p.startsWith('/samples/'))return realFetch('samples/'+p.split('/').pop(),init);
+    if(p==='/api/health')return json(200,{ok:true,mode:'browser'});
+    if(p==='/api/state'){const [c,j]=state(method,raw,init.body?JSON.parse(init.body):null);return json(c,j)}
+    if(p==='/api/classify'){const j=JSON.parse(init.body||'{}');if(!String(j.text||'').trim())return json(400,{error:'empty text'});return json(200,await classify(String(j.text).slice(0,1000),j.causes))}
+    if(p==='/api/voice'){
+      const buf=await bodyBytes(init.body),s=new Float32Array(buf.slice(0,buf.byteLength-(buf.byteLength%4)));
+      if(s.length<16000*0.3)return json(400,{error:'voice note must be at least 0.3 seconds'});
+      const m=await aiReady,t0=Date.now();badge('AI: reading the voice note…');
+      const text=((await (await m.asr())(s)).text||'').trim();
+      const g=text?await classify(text,CAUSES_OF[u.searchParams.get('type')]):{};
+      badge('AI ready · runs in your browser');
+      return json(200,{text,...g,asrModel:'onnx-community/moonshine-base-ONNX',ms:Date.now()-t0});
+    }
+    if(p==='/api/testlog')return json(200,method==='GET'?{count:0,rows:[]}:{ok:true});
+    if(p==='/api/recordings')return json(200,{count:0,recordings:[]});
+    return json(404,{error:'not found'});
+  };
+})();
+</script>
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5';
+env.allowLocalModels = false;
+let clf, asr;
+const m = {
+  clf: () => clf || (clf = pipeline('zero-shot-classification', 'Xenova/nli-deberta-v3-base', { dtype: 'q8' })),
+  asr: () => asr || (asr = pipeline('automatic-speech-recognition', 'onnx-community/moonshine-base-ONNX', { dtype: 'q8' })),
+};
+window.__snagAIReady(m);
+window.__snagBadge('AI: downloading the models (first visit only)…');
+Promise.all([m.clf(), m.asr()]).then(() => window.__snagBadge('AI ready · runs in your browser'))
+  .catch(e => window.__snagBadge('AI could not load in this browser: ' + e.message));
+</script>
+<style>#snagAI{position:fixed;left:12px;bottom:12px;z-index:9999;background:#1D2B36;color:#fff;font:600 12px/1.3 system-ui,sans-serif;padding:7px 11px;border-radius:8px;opacity:.92;max-width:320px}</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snagline Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#E9EEEC; --panel:#F8FAF9; --ink:#1D2B36; --muted:#4F615B; --line:#C5D0CB;
+  --sign:#0D5C46; --sign-2:#0A4838; --on-sign:#FFFFFF; --focus:#0A5FD0;
+  --crit:#B92B2B; --crit-bg:#FBE4E1; --high:#9A5108; --high-bg:#FCEBD5;
+  --med:#2F5F96; --med-bg:#E1ECF7; --low:#556560; --low-bg:#E4EAE8;
+  --ok:#1E7A4F; --ok-bg:#DDF1E6; --warn-bg:#FFF3C9; --hover:#EEF3F1;
+  --head:'Barlow Semi Condensed','Arial Narrow','Roboto Condensed',sans-serif;
+  --body:'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#141B19; --panel:#1B2421; --ink:#E4ECE8; --muted:#9DAEA7; --line:#33413C;
+    --sign:#0F6A52; --sign-2:#0C5843; --focus:#7FB2FF;
+    --crit:#FF8C82; --crit-bg:#3B1E1C; --high:#F2A65E; --high-bg:#3A2A14;
+    --med:#8DBAEB; --med-bg:#1B2C40; --low:#A5B4AE; --low-bg:#26312D;
+    --ok:#6FD3A0; --ok-bg:#173226; --warn-bg:#3A3410; --hover:#222D29;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141B19; --panel:#1B2421; --ink:#E4ECE8; --muted:#9DAEA7; --line:#33413C;
+  --sign:#0F6A52; --sign-2:#0C5843; --focus:#7FB2FF;
+  --crit:#FF8C82; --crit-bg:#3B1E1C; --high:#F2A65E; --high-bg:#3A2A14;
+  --med:#8DBAEB; --med-bg:#1B2C40; --low:#A5B4AE; --low-bg:#26312D;
+  --ok:#6FD3A0; --ok-bg:#173226; --warn-bg:#3A3410; --hover:#222D29;
+}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px);background:var(--bg)}
+*,*::before,*::after{box-sizing:border-box}
+body{height:100%;margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+h1,h2,h3,h4{font-family:var(--head);margin:0;font-weight:600;letter-spacing:.01em}
+p{margin:0}
+[hidden]{display:none!important}
+.num{font-family:var(--head);font-variant-numeric:tabular-nums}
+
+/* header */
+.bar{display:flex;align-items:center;gap:20px;padding:0 18px;min-height:56px;background:var(--sign);color:var(--on-sign);flex:none;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;padding:8px 0}
+.brand svg{width:26px;height:26px;flex:none}
+.bname{font:700 24px/1 var(--head);letter-spacing:.02em}
+.bsub{font:500 16px/1 var(--head);opacity:.85;padding-left:10px;border-left:2px solid rgba(255,255,255,.4)}
+.tabs{display:flex;gap:4px;align-self:stretch}
+.tabs button{background:none;border:0;border-bottom:4px solid transparent;color:inherit;padding:0 14px;font:600 17px var(--head);opacity:.85}
+.tabs button[aria-selected="true"]{border-bottom-color:#fff;opacity:1}
+.tools{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 0}
+.who{display:flex;align-items:center;gap:8px;font-size:14px}
+.who select{background:var(--sign-2);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:6px 8px}
+.btn{border:1.5px solid var(--ink);background:transparent;border-radius:6px;padding:9px 14px;font-weight:600;line-height:1.2}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--sign);border-color:var(--sign);color:#fff}
+.btn.primary:hover{background:var(--sign-2)}
+.btn.sm{padding:6px 10px;font-size:13.5px}
+.btn.ghost{border-color:rgba(255,255,255,.55);color:#fff;padding:7px 12px;font-size:14px}
+.btn.ghost:hover{background:rgba(255,255,255,.14)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.link{background:none;border:0;padding:0;color:var(--med);text-decoration:underline;font-weight:600}
+.menuwrap{position:relative}
+#menu{position:absolute;right:0;top:calc(100% + 8px);z-index:20;width:290px;background:var(--panel);color:var(--ink);border:1.5px solid var(--ink);border-radius:8px;padding:6px}
+#menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:6px}
+#menu button:hover{background:var(--hover)}
+#menu small{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
+#menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.pill-test{display:inline-flex;align-items:center;gap:8px;background:#FFE08A;color:#3B2F00;border-radius:999px;padding:5px 6px 5px 12px;font-weight:600;font-size:14px}
+.pill-test button{border:0;background:#3B2F00;color:#FFE08A;border-radius:999px;padding:4px 10px;font-weight:700}
+
+/* desk layout */
+.desk{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,440px) 1fr}
+.queue{display:flex;flex-direction:column;min-height:0;border-right:1.5px solid var(--line);background:var(--panel)}
+.qtop{padding:14px 16px 10px;border-bottom:1px solid var(--line);flex:none}
+.qtop h2{font-size:21px}
+.qsum{color:var(--muted);font-size:14px;margin-top:2px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.fchip{border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:4px 11px;font-size:13.5px;font-weight:600}
+.fchip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.fchip b{font-family:var(--head);font-variant-numeric:tabular-nums;margin-left:4px}
+.qctl{display:flex;gap:8px;margin-top:10px}
+.qctl input,.qctl select{flex:1;min-width:0;border:1.5px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 9px;font-size:14px}
+.assignall{margin-top:10px;width:100%}
+#qList{overflow:auto;flex:1;min-height:0}
+.grp{position:sticky;top:0;z-index:1;background:var(--panel);padding:10px 16px 6px;font:700 15px var(--head);letter-spacing:.04em;border-bottom:1px solid var(--line)}
+.grp.t-critical{color:var(--crit)} .grp.t-high{color:var(--high)} .grp.t-medium{color:var(--med)} .grp.t-low{color:var(--low)} .grp.t-done{color:var(--ok)}
+.row{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-left:6px solid var(--line);padding:11px 14px 11px 12px}
+.row:hover{background:var(--hover)}
+.row[aria-current="true"]{background:var(--hover);box-shadow:inset 0 0 0 2px var(--ink)}
+.row.t-critical{border-left-color:var(--crit)} .row.t-high{border-left-color:var(--high)} .row.t-medium{border-left-color:var(--med)} .row.t-low{border-left-color:var(--low)} .row.t-done{border-left-color:var(--ok)}
+.r1{display:flex;align-items:baseline;gap:8px}
+.rid{font:600 14px var(--head);color:var(--muted);letter-spacing:.03em}
+.rcust{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rscore{font:700 24px/1 var(--head);font-variant-numeric:tabular-nums}
+.t-critical .rscore{color:var(--crit)} .t-high .rscore{color:var(--high)} .t-medium .rscore{color:var(--med)} .t-low .rscore{color:var(--low)}
+.r2{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-top:2px}
+.due.late{color:var(--crit);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.chip{font-size:12.5px;background:var(--low-bg);border-radius:4px;padding:2px 7px;white-space:nowrap}
+.chip b{font-family:var(--head);font-size:13.5px;margin-left:3px}
+.r3{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.st{font-size:12.5px;font-weight:700;border-radius:4px;padding:2px 8px;border:1.5px solid var(--line)}
+.st.unassigned{border:1.5px dashed var(--crit);color:var(--crit)}
+.st.progress{background:var(--med-bg);border-color:transparent;color:var(--med)}
+.st.waiting{background:var(--warn-bg);border-color:transparent}
+.st.resolved{background:var(--ok-bg);border-color:transparent;color:var(--ok)}
+.flag{font-size:12.5px;font-weight:700;color:var(--high);background:var(--high-bg);border-radius:4px;padding:2px 8px}
+.own{display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
+.av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:hsl(var(--h) 40% 32%);color:#fff;font:600 11px var(--head);letter-spacing:.02em;flex:none}
+.empty{padding:28px 20px;color:var(--muted)}
+.empty h3{color:var(--ink);font-size:20px;margin-bottom:6px}
+@media (prefers-reduced-motion:no-preference){
+  .row.fresh{animation:fresh 2.4s ease-out}
+  @keyframes fresh{from{background:var(--warn-bg)}to{background:transparent}}
+}
+
+/* case pane */
+.case{overflow:auto;min-height:0;padding:0 0 40px}
+.case>*{max-width:980px;margin-inline:auto}
+.back{display:none}
+.chead{padding:18px 24px 14px;border-bottom:1.5px solid var(--line)}
+.chead .top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.cid{font:600 15px var(--head);color:var(--muted);letter-spacing:.04em}
+.chead h2{font-size:32px;line-height:1.1;margin-top:2px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.tier{font:700 15px var(--head);padding:3px 10px;border-radius:4px;letter-spacing:.03em}
+.tier.t-critical{background:var(--crit);color:#fff} .tier.t-high{background:var(--high);color:#fff} .tier.t-medium{background:var(--med);color:#fff} .tier.t-low{background:var(--low);color:#fff} .tier.t-done{background:var(--ok);color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tier{color:#141B19!important}}
+:root[data-theme="dark"] .tier{color:#141B19!important}
+.typ{font-weight:700;border:1.5px solid var(--ink);border-radius:4px;padding:1px 9px;font-size:14px}
+.ownersel{display:flex;align-items:center;gap:8px;font-size:14px}
+.ownersel select{border:1.5px solid var(--ink);background:var(--panel);border-radius:6px;padding:6px 8px}
+.banner{margin:14px auto 0;width:calc(100% - 48px);padding:12px 14px;border-radius:6px;background:var(--warn-bg);border:1.5px solid var(--high);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.sec .banner{width:auto;margin:0 0 12px}
+.banner.info{background:var(--med-bg);border-color:var(--med)}
+.banner ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 32px;padding:0 24px}
+.sec{padding:18px 0;border-bottom:1px solid var(--line)}
+.sec h3{font-size:20px;margin-bottom:8px}
+.sec .sub{color:var(--muted);font-size:14px;margin:-4px 0 10px}
+.full{padding:0 24px}
+.sig{list-style:none;padding:0;margin:0}
+.sig li{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:9px 0;border-top:1px solid var(--line)}
+.sig li:first-child{border-top:0}
+.src{font-size:12.5px;font-weight:700;border:1.5px solid var(--line);border-radius:4px;padding:1px 7px;height:fit-content;white-space:nowrap}
+.sig time{grid-column:2;font-size:12.5px;color:var(--muted)}
+.sig p{grid-column:2}
+.ask{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.why{width:100%;border-collapse:collapse;font-size:14.5px}
+.why td{padding:6px 0;border-top:1px solid var(--line)}
+.why td:last-child{text-align:right;font:700 18px var(--head);font-variant-numeric:tabular-nums}
+.why tr:first-child td{border-top:0}
+.why tfoot td{border-top:2px solid var(--ink);font-weight:700}
+.tiers{font-size:13px;color:var(--muted);margin-top:8px}
+dl.ship{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:14.5px}
+dl.ship dt{color:var(--muted)} dl.ship dd{margin:0}
+.opts{display:grid;gap:8px}
+.opt{display:block;width:100%;text-align:left;background:var(--panel);border:1.5px solid var(--line);border-radius:8px;padding:10px 12px}
+.opt:hover{border-color:var(--ink)}
+.opt[aria-pressed="true"]{border-color:var(--sign);box-shadow:inset 0 0 0 1.5px var(--sign);background:var(--ok-bg)}
+.opt b{display:inline-block}
+.opt .tag{font-size:12px;font-weight:700;background:var(--sign);color:#fff;border-radius:4px;padding:1px 7px;margin-left:8px}
+.opt small{display:block;color:var(--muted);font-size:13.5px;margin-top:2px}
+.opt small.hist{color:var(--ok);font-weight:600}
+.fields{display:grid;gap:10px;margin:14px 0}
+.fields label{display:grid;gap:4px;font-weight:600;font-size:14px}
+.fields select,.fields input[type=text]{border:1.5px solid var(--ink);background:var(--panel);border-radius:6px;padding:8px 10px;font-weight:400}
+.channels{display:flex;gap:14px;flex-wrap:wrap;font-size:14.5px;margin-bottom:8px}
+.channels label{display:flex;align-items:center;gap:6px}
+.preview{white-space:pre-wrap;border:1.5px solid var(--ink);border-radius:8px;padding:12px 14px;background:var(--panel);font-size:14.5px}
+.checks{list-style:none;margin:10px 0 0;padding:0;font-size:14px;display:grid;gap:3px}
+.checks li{display:flex;gap:8px}
+.checks .y{color:var(--ok);font-weight:700}
+.checks .n{color:var(--crit);font-weight:700}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.locked{opacity:.5;pointer-events:none}
+.lock{border:1.5px dashed var(--ink);border-radius:8px;padding:14px}
+.lock p+p{margin-top:6px}
+.notewrap{display:flex;gap:8px;margin-top:12px}
+.notewrap input{flex:1;min-width:0;border:1.5px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 9px}
+.hist-list{list-style:none;margin:0;padding:0}
+.hist-list li{display:grid;grid-template-columns:44px 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14.5px}
+.hist-list li:first-child{border-top:0}
+.ver{font:700 13px var(--head);color:var(--muted);background:var(--low-bg);border-radius:4px;height:fit-content;text-align:center;padding:2px 0}
+.hist-list small{display:block;color:var(--muted);font-size:12.5px}
+.done-box{border:1.5px solid var(--ok);background:var(--ok-bg);border-radius:8px;padding:12px 14px}
+
+/* insights */
+.ins{flex:1;overflow:auto;min-height:0}
+.ins>div{max-width:1080px;margin:0 auto;padding:22px 24px 48px}
+.ins h2{font-size:30px}
+.ins h3{font-size:22px;margin:0 0 4px}
+.ins .lead{color:var(--muted);margin:4px 0 0}
+.isec{margin-top:30px;padding-top:22px;border-top:2px solid var(--ink)}
+.period{display:flex;gap:6px;margin-top:12px}
+table.kpi{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}
+table.kpi th{text-align:left;font:600 14px var(--head);color:var(--muted);padding:6px 10px 6px 0;border-bottom:1.5px solid var(--ink)}
+table.kpi td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.res{font-weight:700;white-space:nowrap}
+.res.met{color:var(--ok)} .res.miss{color:var(--crit)} .res.na{color:var(--muted)}
+.big{font:700 22px var(--head);font-variant-numeric:tabular-nums}
+.cause{display:grid;grid-template-columns:44px 1fr;gap:6px 14px;padding:16px 0;border-top:1px solid var(--line)}
+.cause:first-of-type{border-top:0}
+.rank{font:700 40px/1 var(--head);color:var(--sign)}
+.cause h4{font-size:21px}
+.meter{height:10px;background:var(--low-bg);border-radius:5px;overflow:hidden;margin:6px 0}
+.meter i{display:block;height:100%;background:var(--sign)}
+.fx{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.fx td{padding:4px 0;border-top:1px solid var(--line)}
+.fx td:last-child{text-align:right;white-space:nowrap;font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;margin-top:10px}
+.mini{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:14.5px}
+.mini div:nth-child(even){font:700 16px var(--head);text-align:right}
+.rest{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:4px 12px;align-items:center;font-size:14.5px;margin-top:8px}
+.rest .meter{margin:0}
+.bench{display:grid;gap:12px;margin-top:10px}
+.bench>div{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.fine{font-size:13.5px;color:var(--muted);margin-top:28px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;z-index:50;max-width:min(92vw,560px);text-align:center}
+
+/* 2.0 */
+.v2{font:700 13px/1 var(--head);background:#fff;color:var(--sign);border-radius:4px;padding:3px 6px;letter-spacing:.03em}
+.tabs .newtag{font:700 11px/1 var(--head);background:#FFE08A;color:#3B2F00;border-radius:3px;padding:2px 5px;margin-left:6px;vertical-align:2px;letter-spacing:.04em}
+.tabs .cnt{font:700 12px/1 var(--head);background:#fff;color:var(--sign);border-radius:999px;padding:2px 7px;margin-left:6px;vertical-align:1px}
+.view{flex:1;overflow:auto;min-height:0}
+.view>div{max-width:1080px;margin:0 auto;padding:22px 24px 48px}
+.view h2{font-size:30px}
+.view .lead{color:var(--muted);margin:4px 0 0;max-width:760px}
+.proto{display:inline-block;font-size:12.5px;font-weight:700;border:1.5px dashed var(--med);color:var(--med);border-radius:4px;padding:2px 8px;margin-top:10px}
+.msgs{display:grid;gap:14px;margin-top:18px}
+.msg{border:1.5px solid var(--line);border-radius:8px;background:var(--panel);padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:16px}
+.msg.done{opacity:.6}
+.msg .raw{font-size:15.5px;margin-top:6px;line-height:1.55}
+.msg .raw mark{background:var(--warn-bg);color:inherit;border-bottom:2px solid var(--high);padding:0 1px}
+.msg .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.ai{border-left:1.5px solid var(--line);padding-left:16px}
+.ai .lbl{font:700 12.5px var(--head);letter-spacing:.06em;color:var(--muted)}
+.ai .guess{font:700 20px/1.2 var(--head);margin-top:2px}
+.ai .cause{display:block;padding:0;border:0;font-size:14px;color:var(--muted);margin-top:2px}
+.conf{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13.5px}
+.conf .meter{flex:1;margin:0}
+.conf.lo .meter i{background:var(--high)}
+.lowc{font-size:12.5px;font-weight:700;color:var(--high);margin-top:4px}
+.ai select{width:100%;margin-top:10px;border:1.5px solid var(--ink);background:var(--panel);border-radius:6px;padding:6px 8px;font-size:14px}
+.ai .actions{margin-top:10px}
+.dupe{margin-top:8px;font-size:13.5px;background:var(--med-bg);border-radius:6px;padding:7px 9px}
+.tryit{display:flex;gap:8px;margin-top:16px}
+.tryit input{flex:1;min-width:0;border:1.5px solid var(--ink);background:var(--panel);border-radius:6px;padding:9px 11px}
+.why{border:2px solid var(--ink);border-radius:12px;padding:16px 18px;background:var(--panel);margin-top:16px}
+.why .head{font:700 22px/1.2 var(--head)}
+.why .wsrc{color:var(--muted);font-size:14px;margin-top:4px}
+.why .guess{color:var(--high);font-weight:600}
+.why ol{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+.why li{display:grid;grid-template-columns:1fr auto;gap:2px 12px}
+.why li b{font-size:15.5px}
+.why li .n{font-weight:700;text-align:right}
+.why li .meter{grid-column:1/-1;margin:0}
+.why li q{grid-column:1/-1;font-size:13.5px;color:var(--muted);font-style:italic}
+.why li q.g{color:var(--high);font-style:normal}
+/* driver app */
+.drv{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:36px;align-items:start;margin-top:18px}
+.phone{border:10px solid #1D2B36;border-radius:34px;background:var(--panel);overflow:hidden;min-height:640px;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.ph-top{background:var(--sign);color:#fff;padding:14px 16px 12px}
+.ph-top b{font:700 20px var(--head);display:block}
+.ph-top small{opacity:.85;font-size:13px}
+.ph-body{padding:14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.ph-body h4{font-size:17px}
+.stop{display:block;width:100%;text-align:left;border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px}
+.stop[aria-pressed="true"]{border-color:var(--sign);box-shadow:inset 0 0 0 1.5px var(--sign);background:var(--ok-bg)}
+.stop small{display:block;color:var(--muted);font-size:13px}
+.big5{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big5 button{border:2px solid var(--ink);background:var(--panel);border-radius:12px;padding:14px 8px;font:700 17px/1.15 var(--head);min-height:72px}
+.big5 button:last-child{grid-column:1/-1}
+.big5 button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.photo{display:flex;align-items:center;gap:10px;border:1.5px dashed var(--ink);border-radius:10px;padding:10px 12px;background:transparent;width:100%;text-align:left;font-weight:600}
+.photo .thumb{width:44px;height:44px;border-radius:6px;background:repeating-linear-gradient(135deg,#8a7b62 0 6px,#a8977a 6px 12px);flex:none}
+.voice{border:2px solid var(--sign);border-radius:12px;padding:10px 12px;display:grid;gap:8px;background:var(--bg)}
+.mic{display:flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:12px;padding:14px;background:var(--ink);color:var(--panel);font:700 18px var(--head);width:100%}
+.mic.rec{background:var(--crit);animation:pulse 1s infinite}
+.mic[disabled]{opacity:.5;cursor:wait}
+@keyframes pulse{50%{opacity:.75}}
+.voice select{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--panel);font-size:13.5px}
+.heard{font-size:14.5px;font-style:italic;border-left:3px solid var(--sign);padding-left:8px}
+.vcause{font-size:14px;font-weight:700}
+.vcause small{font-weight:400;color:var(--muted);display:block}
+.vcause.low{color:var(--high)}
+.sendbig{background:var(--sign);color:#fff;border:0;border-radius:12px;padding:16px;font:700 20px var(--head);width:100%}
+.sendbig[disabled]{opacity:.4;cursor:not-allowed}
+.sent{border:2px solid var(--ok);background:var(--ok-bg);border-radius:12px;padding:14px}
+.sent b{font:700 19px var(--head);display:block}
+.sent p{font-size:14.5px;margin-top:6px}
+.sent.merge{border-color:var(--med);background:var(--med-bg)}
+.side h3{font-size:22px;margin-bottom:6px}
+.side ol{padding-left:20px;margin:8px 0 0;display:grid;gap:8px;font-size:15px}
+.myrep{list-style:none;margin:10px 0 0;padding:0}
+.myrep li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:8px 0;font-size:14px}
+/* V2 final: changes from test round 2 */
+.inboxnote{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin-top:10px;text-align:left;background:var(--warn-bg);border:1.5px solid var(--high);border-radius:6px;padding:8px 10px;font-size:13.5px;font-weight:600}
+.inboxnote span:last-child{text-decoration:underline;white-space:nowrap}
+.guide{list-style:none;counter-reset:g;margin:14px 0 0;padding:0;display:grid;gap:10px}
+.guide li{counter-increment:g;display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:start;font-size:15px}
+.guide li::before{content:counter(g);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--sign);color:#fff;font:700 16px var(--head)}
+.legend{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;font-size:13px}
+.legend span{border-radius:4px;padding:2px 8px;font-weight:700;color:#fff}
+.hand{background:var(--med-bg);border:1.5px solid var(--med);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.flag.hand-f{color:var(--med);background:var(--med-bg)}
+.flag.esc-f{color:#fff;background:var(--crit)}
+.escbox{border:2px solid var(--crit);border-radius:8px;padding:12px 14px;margin-bottom:14px;background:var(--panel)}
+.escbox p{margin:0 0 8px}.escrow{display:flex;gap:8px}.escrow input{flex:1;min-width:0}
+.acc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:14px;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--panel)}
+.acc b.num{font-size:20px}
+.undo{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1.5px dashed var(--ink);border-radius:10px;padding:10px 12px;font-size:14px}
+/* leadership */
+.exec{border:2px solid var(--ink);border-radius:10px;padding:18px 20px;margin-top:18px;background:var(--panel)}
+.exec .lbl{font:700 13px var(--head);letter-spacing:.08em;color:var(--muted)}
+.exec h3{font-size:24px;margin:2px 0 12px}
+.ex3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.ex3>div{border-top:4px solid var(--sign);padding-top:8px}
+.ex3 .n{font:700 30px/1 var(--head);font-variant-numeric:tabular-nums}
+.trend{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:14px;border-radius:4px;padding:2px 8px;margin-top:6px}
+.trend.down{color:var(--ok);background:var(--ok-bg)}
+.trend.up{color:var(--crit);background:var(--crit-bg)}
+.trend.flat{color:var(--muted);background:var(--low-bg)}
+.exec .verdict{margin-top:14px;font-size:15.5px}
+@media (max-width:860px){
+  .msg{grid-template-columns:1fr}
+  .ai{border-left:0;padding-left:0;border-top:1.5px solid var(--line);padding-top:12px}
+  .drv{grid-template-columns:1fr}
+}
+@media (max-width:860px){
+  .desk{grid-template-columns:1fr}
+  .desk .case{display:none}
+  body.show-case .desk .queue{display:none}
+  body.show-case .desk .case{display:block}
+  .back{display:inline-block;margin:12px 24px 0}
+  .bar{gap:8px;padding:0 12px}
+  .bsub{display:none}
+  .tools{margin-left:0;width:100%}
+  .chead h2{font-size:26px}
+  .cols,.full,.chead{padding-left:16px;padding-right:16px}
+  .banner{width:calc(100% - 32px)}
+}
+</style>
+</head>
+<body><div id="snagAI">AI: starting…</div>
+<header class="bar">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 44 H22 L32 20 L42 44 H58" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="12.5" r="6.5" fill="#D9531E"/></svg>
+    <span class="bname">Snagline</span><span class="bsub">Demo · RouteWise Distribution</span><span class="v2">V2</span>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" data-a="tab" data-t="queue" aria-selected="true">Queue</button>
+    <button role="tab" data-a="tab" data-t="inbox" aria-selected="false">AI inbox<span class="cnt" id="inboxCnt"></span><span class="newtag">NEW</span></button>
+    <button role="tab" data-a="tab" data-t="driver" aria-selected="false">Driver app<span class="newtag">NEW</span></button>
+    <button role="tab" data-a="tab" data-t="insights" aria-selected="false">Insights</button>
+  </nav>
+  <div class="tools">
+    <span id="testPill"></span>
+    <label class="who">Acting as <select id="who"></select></label>
+    <div class="menuwrap">
+      <button class="btn ghost" data-a="menu" aria-haspopup="true" aria-expanded="false">Demo tools</button>
+      <div id="menu" hidden>
+        <button data-a="sim-msg">Simulate an incoming message<small>Raw text lands in the AI inbox to be classified</small></button>
+        <button data-a="sim-new">Simulate a new exception<small>Detected, ranked and assigned automatically</small></button>
+        <button data-a="assign-all">Assign all unowned exceptions<small>Spreads them by current workload</small></button>
+        <button data-a="sim-note">Simulate a teammate edit<small>Edits the open case as someone else, to show conflict handling</small></button>
+        <button data-a="sim-day">Simulate a day of driver reports<small>12 reports from the driver app, to see why deliveries failed</small></button>
+        <hr>
+        <button data-a="reset">Reset demo data</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="desk" id="deskView">
+  <section class="queue" aria-label="Exception queue">
+    <div class="qtop">
+      <h2>Priority queue</h2>
+      <p class="qsum" id="qSum"></p>
+      <div class="filters" id="qFilters"></div>
+      <div class="qctl">
+        <input id="search" type="search" placeholder="Search order or customer" aria-label="Search order or customer">
+        <select id="typeSel" aria-label="Exception type"></select>
+      </div>
+      <div id="qAssign"></div>
+    </div>
+    <div id="qList"></div>
+  </section>
+  <section class="case" id="casePane" aria-label="Case workspace"></section>
+</main>
+
+<div class="view" id="inboxView" hidden><div id="inboxBody"></div></div>
+<div class="view" id="driverView" hidden><div id="driverBody"></div></div>
+<div class="ins" id="insView" hidden><div id="insBody"></div></div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+/* ---------- constants ---------- */
+const KEY='rw_exception_desk_v2final';
+const M=60000,H=3600000,D=86400000;
+const USERS=[
+  {id:'jamal',name:'Jamal Turner',role:'Manager',mgr:true,ini:'JT',h:165},
+  {id:'priya',name:'Priya Nair',role:'Dispatcher',ini:'PN',h:215},
+  {id:'marcus',name:'Marcus Bell',role:'Dispatcher',ini:'MB',h:25},
+  {id:'ana',name:'Ana Ruiz',role:'Customer service',ini:'AR',h:295},
+  {id:'dev',name:'Dev Patel',role:'Carrier coordinator',ini:'DP',h:45},
+  {id:'karen',name:'Karen Walsh',role:'VP Operations',viewer:true,ini:'KW',h:330}
+];
+const STAFF=USERS.filter(u=>!u.viewer);
+const U=id=>id==='system'?{id:'system',name:'System',ini:'SY',h:200}:USERS.find(u=>u.id===id)||{id,name:id,ini:'?',h:200};
+const TYPES={
+  missed_pickup:{name:'Missed pickup',why:'Missed pickup',cust:'Your shipment missed its scheduled pickup.',sev:12},
+  traffic_delay:{name:'Traffic delay',why:'Traffic delay',cust:'Your delivery is running late because of traffic on the route.',sev:5},
+  damaged_package:{name:'Damaged package',why:'Damaged goods',cust:'Some items were damaged in transit.',sev:15},
+  incorrect_address:{name:'Incorrect address',why:'Wrong address',cust:'We could not find the delivery address as listed.',sev:10},
+  failed_delivery:{name:'Failed delivery attempt',why:'Failed delivery attempt',cust:'We could not complete the delivery attempt.',sev:15}
+};
+const CARRIERS=['RouteWise Fleet','Northline Freight','BlueRiver Carriers','Apex Last Mile','Summit Express'];
+const BACKUP=['BlueRiver Carriers','Apex Last Mile','Summit Express'];
+const TIERS=[{k:'critical',min:75,name:'Critical'},{k:'high',min:50,name:'High'},{k:'medium',min:30,name:'Medium'},{k:'low',min:0,name:'Low'}];
+const STATUS={progress:'In progress',waiting:'Waiting',resolved:'Resolved'};
+
+const A={
+  retender:{label:'Re-tender to a backup carrier',f:['carrier','window'],t:['missed_pickup'],
+    why:'Moves the load to a carrier that can pick up sooner.',msg:(c,p)=>`We are moving it to ${p.carrier}. New delivery window: ${p.window}.`},
+  repickup:{label:'Reschedule pickup with the same carrier',f:['window'],t:['missed_pickup'],
+    why:'Keeps the carrier relationship and works when there is time to spare.',msg:(c,p)=>`Pickup is rescheduled. New pickup window: ${p.window}.`},
+  confirm_eta:{label:'Confirm a new ETA with the driver',f:['window'],t:['traffic_delay'],
+    why:'The truck is still moving, so a firm ETA is the fastest fix.',msg:(c,p)=>`The driver has confirmed a new arrival window: ${p.window}.`},
+  reschedule:{label:'Reschedule the delivery window',f:['window'],t:['traffic_delay','failed_delivery'],
+    why:'Lets the customer pick a time when someone can receive it.',msg:(c,p)=>`We have rescheduled delivery for ${p.window}.`},
+  reattempt:{label:'Re-attempt delivery',f:['window'],t:['failed_delivery'],
+    why:'Fastest option when the blocker is temporary.',msg:(c,p)=>`We will re-attempt delivery ${p.window}.`},
+  hold:{label:'Hold at the hub for pickup',f:['window'],t:['failed_delivery','incorrect_address'],
+    why:'Stops repeat attempts while the customer decides.',msg:(c,p)=>`Your order is being held at our hub. It can be collected ${p.window}.`},
+  replace:{label:'Ship a replacement',f:['window'],t:['damaged_package'],
+    why:'Best when the customer needs the goods, not a refund.',msg:(c,p)=>`A replacement is being shipped and will arrive ${p.window}.`},
+  credit:{label:'Issue a credit',f:['credit'],t:['damaged_package'],
+    why:'Quick close for low-value orders.',msg:(c,p)=>`We have issued a ${p.credit.toLowerCase()} for the damaged items.`},
+  return_pickup:{label:'Arrange pickup of the damaged items',f:['window'],t:['damaged_package'],
+    why:'Recovers goods for the claim.',msg:(c,p)=>`We will collect the damaged items ${p.window}.`},
+  verify_address:{label:'Ask the customer to confirm the address',f:['address'],t:['incorrect_address'],
+    why:'Stops a second failed trip.',msg:(c,p)=>`Please confirm the correct address. Our record shows: ${p.address}.`},
+  fix_address:{label:'Correct the address and re-attempt',f:['address','window'],t:['incorrect_address'],
+    why:'Use when the corrected address is already confirmed.',msg:(c,p)=>`We have corrected the address to ${p.address} and will re-attempt delivery ${p.window}.`}
+};
+const FIELD={window:'Delivery window',carrier:'Backup carrier',credit:'Credit amount',address:'Confirmed address'};
+
+const CAUSES=[
+  {n:'Address typo at order entry',t:'incorrect_address',a:[['verify_address',.94,6],['fix_address',.7,4]],w:30,tr:0.8},
+  {n:'Customer moved / old address',t:'incorrect_address',a:[['verify_address',.85,5],['hold',.5,5]],w:4,tr:1},
+  {n:'Suite/dock number missing',t:'incorrect_address',a:[['verify_address',.9,6],['fix_address',.8,4]],w:10,tr:1},
+  {n:'Carrier late to dock',t:'missed_pickup',a:[['retender',.9,6],['repickup',.4,4]],w:20,tr:1.6},
+  {n:'Driver shortage / no truck assigned',t:'missed_pickup',a:[['retender',.86,6],['repickup',.5,4]],w:10,tr:1},
+  {n:'Pickup window not confirmed',t:'missed_pickup',a:[['repickup',.82,7],['retender',.8,3]],w:6,tr:1},
+  {n:'Receiving dock closed',t:'failed_delivery',a:[['reschedule',.9,6],['reattempt',.44,4]],w:22,tr:0.85},
+  {n:'No one available to sign',t:'failed_delivery',a:[['reschedule',.8,5],['reattempt',.66,5]],w:10,tr:1},
+  {n:'Access restricted / gate code missing',t:'failed_delivery',a:[['reattempt',.84,6],['reschedule',.7,4]],w:6,tr:1},
+  {n:'Highway construction',t:'traffic_delay',a:[['confirm_eta',.92,8],['reschedule',.7,2]],w:12,tr:1},
+  {n:'Weather',t:'traffic_delay',a:[['confirm_eta',.88,7],['reschedule',.8,3]],w:6,tr:1},
+  {n:'Route overloaded (too many stops)',t:'traffic_delay',a:[['confirm_eta',.6,5],['reschedule',.75,5]],w:8,tr:1},
+  {n:'Insufficient packaging',t:'damaged_package',a:[['replace',.85,5],['credit',.7,5]],w:12,tr:1},
+  {n:'Pallet shifted in transit',t:'damaged_package',a:[['replace',.82,6],['return_pickup',.6,4]],w:8,tr:1},
+  {n:'Rough handling at cross-dock',t:'damaged_package',a:[['replace',.8,5],['credit',.68,5]],w:4,tr:1}
+];
+
+/* ---------- 2.0: auto-classification (prototype) ----------
+   Keyword model that stands in for the Hugging Face text classifier planned next.
+   It only suggests: a person confirms or changes every classification. */
+const KW={
+  'Address typo at order entry':['misspelled','typo','no such street','street name','wrong street'],
+  'Customer moved / old address':['moved','old address','no longer at','vacant'],
+  'Suite/dock number missing':['suite','no building','dock number','which building','entrances','unit number'],
+  'Carrier late to dock':['late to the dock','no truck at','pickup window closed','carrier late','missed the pickup','running late to the dock'],
+  'Driver shortage / no truck assigned':['no driver','no truck assigned','short a driver','driver shortage'],
+  'Pickup window not confirmed':['not confirmed','no pickup window','never confirmed'],
+  'Receiving dock closed':['dock closed','door is locked','dock only receives','receiving is closed','nobody answered','closed'],
+  'No one available to sign':['no signer','nobody to sign','no one to sign','signature','nobody home'],
+  'Access restricted / gate code missing':['gate','no code','access','security desk','badge'],
+  'Highway construction':['construction','lane closure','lane closures','roadwork','detour'],
+  'Weather':['snow','rain','ice','storm','fog','weather'],
+  'Route overloaded (too many stops)':['behind schedule','stops behind','too many stops','overloaded'],
+  'Insufficient packaging':['torn','wet','packaging','collapsed','soaked'],
+  'Pallet shifted in transit':['pallet','shifted','crushed','tipped'],
+  'Rough handling at cross-dock':['dropped','forklift','cross-dock','dented']
+};
+/* whole words only: "ice" must not fire inside "office", "gate" inside "navigate" (found in acceptance test AT4) */
+const kwRe=k=>new RegExp('\\b'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i');
+function classifyKw(text){
+  const low=' '+String(text).toLowerCase()+' ',hits={},score={};
+  Object.keys(KW).forEach(cause=>{
+    KW[cause].forEach(k=>{if(kwRe(k).test(low)){score[cause]=(score[cause]||0)+k.split(' ').length+.5;(hits[cause]=hits[cause]||[]).push(k)}});
+  });
+  const rank=Object.entries(score).sort((a,b)=>b[1]-a[1]);
+  if(!rank.length)return{cause:'Insufficient packaging',type:'damaged_package',conf:.31,hits:[]};
+  const top=rank[0][1],second=rank[1]?rank[1][1]:0;
+  const conf=Math.max(.35,Math.min(.97,top/(top+second+1.2)+.12));
+  const cause=rank[0][0];
+  return{cause,type:CAUSES.find(c=>c.n===cause).t,conf,hits:hits[cause]};
+}
+/* ---------- AI seam: Hugging Face ----------
+   When the page is served by server.mjs, every message goes to a Hugging Face zero-shot model
+   (Inference API if the account has credits, otherwise the model downloaded from the Hub and run locally).
+   Opened as a plain file, the desk falls back to the keyword model above. Same output shape either way. */
+const HF={on:location.protocol.startsWith('http'),res:{},wait:{},model:'',via:''};
+function askHF(text){
+  if(!HF.on||HF.res[text]||HF.wait[text])return;
+  HF.wait[text]=1;
+  fetch('/api/classify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})})
+    .then(r=>r.ok?r.json():Promise.reject(r.status))
+    .then(j=>{HF.res[text]=j;HF.model=j.model;HF.via=j.via})
+    .catch(()=>{HF.on=false})
+    .finally(()=>{delete HF.wait[text];if(V.tab==='inbox')renderInbox()});
+}
+function classify(text){
+  const kw=classifyKw(text),r=HF.res[text];
+  if(r&&CAUSES.some(c=>c.n===r.cause))return{cause:r.cause,type:CAUSES.find(c=>c.n===r.cause).t,conf:r.conf,hits:r.cause===kw.cause?kw.hits:[],src:'hf'};
+  if(HF.on){askHF(text);return{...kw,pending:true}}
+  return{...kw,src:'kw'};
+}
+const LIKELY={missed_pickup:'Carrier late to dock',traffic_delay:'Highway construction',damaged_package:'Insufficient packaging',incorrect_address:'Address typo at order entry',failed_delivery:'Receiving dock closed'};
+/* order system lookup (synthetic) */
+const ORDERS={
+  'RW-48611':{cust:'Mill River Storage',contact:'Kim Yoon',city:'Holyoke, MA',hub:'Hartford hub',carrier:'RouteWise Fleet',driver:'Luis Ortega',value:2100,tier:'Priority',items:'12 cartons of shelving',due:80},
+  'RW-48640':{cust:'Elm Street Pharmacy',contact:'Hannah Cole',city:'Lowell, MA',hub:'Boston hub',carrier:'Northline Freight',value:2600,tier:'Contract SLA',ts:1,items:'5 cartons of pharmacy supplies',due:240},
+  'RW-48647':{cust:'Quinn Optical',contact:'Ari Quinn',city:'Warwick, RI',hub:'Providence hub',carrier:'BlueRiver Carriers',value:1450,tier:'Priority',items:'4 cartons of lens cases',due:1300},
+  'RW-48655':{cust:'Charles River Clinics',contact:'Paula Sousa',city:'Waltham, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Carlos Méndez',value:2400,tier:'Priority',ts:1,items:'6 cartons of exam table paper',due:120},
+  'RW-48662':{cust:'Back Bay Legal Offices',contact:'Tom Reyes',city:'Boston, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Carlos Méndez',value:950,tier:'Standard',items:'10 boxes of copy paper',due:260},
+  'RW-48670':{cust:'Seacoast Dental Lab',contact:'Jen Moreau',city:'Dover, NH',hub:'Manchester hub',carrier:'Summit Express',value:1780,tier:'Priority',items:'3 cartons of impression trays',due:200},
+  'RW-48677':{cust:'Fenway Family Clinic',contact:'Dr. Mia Grant',city:'Boston, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Luis Ortega',value:3900,tier:'Contract SLA',ts:1,items:'6 cartons of clinic supplies',due:150,addr:'Suite 210, 44 Brookline Ave, Boston, MA 02215'},
+  'RW-48684':{cust:'Nashoba Valley Schools',contact:'Rita Blake',city:'Concord, MA',hub:'Boston hub',carrier:'Apex Last Mile',value:1200,tier:'Standard',items:'14 cartons of classroom supplies',due:500}
+};
+const INBOX_SEED=[
+  {src:'Driver message',from:'Luis Ortega, driver',ago:3,text:'RW-48611 here. Gate at Mill River Storage is locked and there is no code on the order. Waiting outside.'},
+  {src:'Customer-service ticket',from:'Ana Ruiz, customer service',ago:6,text:'Harbor Dental Supply called again about RW-48213. Their dock only receives 8 AM to 2 PM and they want to know when we come back.'},
+  {src:'Carrier portal',from:'Northline Freight',ago:9,text:'RW-48640: pickup window closed. Our truck is running late to the dock, new ETA plus 3 hours.'},
+  {src:'Driver message',from:'Contracted driver',ago:14,text:'RW-48647 boxes look bad at the drop. Customer not happy.'}
+];
+const EXTRA_MSGS=[
+  {src:'Carrier portal',from:'Summit Express',text:'RW-48670 delayed. Heavy snow on I-95, trucks moving at 20 mph.'},
+  {src:'Driver message',from:'Luis Ortega, driver',text:'RW-48677 no suite number on the label. Building has four entrances, which building is receiving?'},
+  {src:'Customer-service ticket',from:'Ana Ruiz, customer service',text:'RW-48684 customer says construction detour on Route 2 and asks for a new time.'}
+];
+const ROUTE=[
+  {order:'RW-48213',cust:'Harbor Dental Supply',city:'Worcester, MA',eta:'Stop 1 · 9:40 AM'},
+  {order:'RW-48655',cust:'Charles River Clinics',city:'Waltham, MA',eta:'Stop 2 · 11:15 AM'},
+  {order:'RW-48662',cust:'Back Bay Legal Offices',city:'Boston, MA',eta:'Stop 3 · 1:30 PM'}
+];
+
+/* ---------- helpers ---------- */
+const $=(s,el=document)=>el.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const now=()=>Date.now();
+const mem={};
+/* The desk itself (KEY) lives on the shared server, so every dispatcher, driver and manager sees one copy.
+   Reads and writes are synchronous so the existing read -> change -> save code stays atomic per click.
+   The server saves a write only if it was based on the latest revision (else 409) and refuses to move
+   a case away from its owner (403). Anything else (who you are acting as) stays in this browser tab. */
+const REMOTE={rev:0,cache:null,ok:true,reset:false,quiet:false};
+function xhr(method,url,body){const [status,j]=window.__snagState(method,url,body);return{status,j}}
+
+function pull(){
+  const r=xhr('GET','/api/state'+(REMOTE.cache?'?since='+REMOTE.rev:''));
+  if(r.status!==200)return REMOTE.cache;
+  if(!r.j.same||!REMOTE.cache){REMOTE.rev=r.j.rev;REMOTE.cache=r.j.state?JSON.stringify(r.j.state):null}
+  return REMOTE.cache;
+}
+function push(v){
+  const r=xhr('PUT','/api/state',{baseRev:REMOTE.rev,by:me().id,state:JSON.parse(v),reset:REMOTE.reset});
+  REMOTE.reset=false;
+  if(r.status===200){REMOTE.rev=r.j.rev;REMOTE.cache=v;REMOTE.ok=true;return}
+  REMOTE.ok=false;
+  if(r.j&&r.j.state){REMOTE.rev=r.j.rev;REMOTE.cache=JSON.stringify(r.j.state);try{S=r.j.state}catch(e){}}
+  if(REMOTE.quiet)return;
+  const msg=r.status===403?'Someone else owns that case. Nothing was changed.':r.status===409?'A teammate changed the desk at the same moment. Your last action was not saved: please try again.':'Could not reach the server. Your last action was not saved.';
+  setTimeout(()=>{renderChrome();renderTab();if(V.tab==='queue'){renderQueue();renderCase()}toast(msg)},0);
+}
+const store=(w)=>({
+  get(k){if(w==='localStorage'&&k===KEY)return pull();try{return window[w].getItem(k)}catch(e){return mem[w+k]||null}},
+  set(k,v){if(w==='localStorage'&&k===KEY)return push(v);try{window[w].setItem(k,v)}catch(e){mem[w+k]=v}},
+  del(k){if(w==='localStorage'&&k===KEY){REMOTE.reset=true;return}try{window[w].removeItem(k)}catch(e){delete mem[w+k]}}
+});
+const LS=store('localStorage'),SS=store('sessionStorage');
+function dur(ms){ms=Math.abs(ms);const m=Math.round(ms/M);if(m<60)return m+'m';const h=Math.floor(m/60);if(h<24)return h+'h'+(m%60?' '+(m%60)+'m':'');const d=Math.floor(h/24);return d+'d'+(h%24?' '+(h%24)+'h':'')}
+const fmtT=ts=>new Date(ts).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const fmtDT=ts=>{const d=new Date(ts);const same=new Date().toDateString()===d.toDateString();return (same?'Today':d.toLocaleDateString('en-US',{month:'short',day:'numeric'}))+', '+fmtT(ts)};
+const ago=ts=>dur(now()-ts)+' ago';
+const money=n=>'$'+Number(n).toLocaleString('en-US');
+const mmss=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const median=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y);const m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2};
+function windows(){
+  const d=new Date(),f=o=>new Date(d.getTime()+o*D).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+  const out=[];if(d.getHours()<15)out.push('Today, by 6:00 PM');
+  out.push(`${f(1)}, 8–10 AM`,`${f(1)}, 12–2 PM`,`${f(1)}, 2–5 PM`,`${f(2)}, 8–10 AM`);
+  return out;
+}
+function planKey(p){return p?p.action+'|'+Object.keys(p.params).sort().map(k=>k+'='+p.params[k]).join('&'):''}
+function makeMsg(c,p){
+  const first=c.ship.contact.split(' ')[0];
+  return `Hi ${first}, this is RouteWise Distribution about order ${c.ship.order} (${c.ship.items}).\n${TYPES[c.type].cust} ${A[p.action].msg(c,p.params)}\nCase ${c.id}. Questions? Call dispatch at 555-0142.`;
+}
+function validPlan(p){return !!p&&!!A[p.action]&&A[p.action].f.every(k=>String(p.params[k]||'').trim())}
+function defParams(id,c){
+  const o={};
+  A[id].f.forEach(k=>{
+    if(k==='window')o.window=windows()[0];
+    if(k==='carrier')o.carrier=BACKUP.find(b=>b!==c.ship.carrier)||BACKUP[0];
+    if(k==='credit')o.credit='Full credit';
+    if(k==='address')o.address=c.ship.suggestedAddress||'';
+  });
+  return o;
+}
+
+/* ---------- priority ---------- */
+function prio(c,t=now()){
+  if(c.status==='resolved')return{total:0,tier:'done',name:'Resolved',reasons:[]};
+  const R=[],add=(l,p)=>{if(p)R.push({l,p})};
+  const d=c.dueAt-t;
+  if(d<0)add(`Overdue by ${dur(d)}`,40);
+  else if(d<2*H)add(`Due in ${dur(d)}`,30);
+  else if(d<4*H)add(`Due in ${dur(d)}`,22);
+  else if(d<8*H)add(`Due in ${dur(d)}`,14);
+  else if(d<24*H)add(`Due in ${dur(d)}`,7);
+  if(c.ship.tier==='Contract SLA')add('Contract SLA customer',20);
+  else if(c.ship.tier==='Priority')add('Priority customer',10);
+  add(TYPES[c.type].why,TYPES[c.type].sev);
+  if(c.customerContacted)add('Customer already asked about it',10);
+  if(c.ship.value>=5000)add(`High-value order (${money(c.ship.value)})`,10);
+  else if(c.ship.value>=2000)add(`Order value ${money(c.ship.value)}`,5);
+  if(c.ship.timeSensitive)add('Time-sensitive goods',10);
+  if(c.attempt>1)add(`Attempt number ${c.attempt}`,8);
+  if(!c.owner){const k=Math.floor((t-c.detectedAt)/(30*M));if(k>0)add(`No owner for ${dur(t-c.detectedAt)}`,Math.min(10,k*2))}
+  const total=R.reduce((s,r)=>s+r.p,0);
+  const tier=TIERS.find(x=>total>=x.min);
+  return{total,tier:tier.k,name:tier.name,reasons:R};
+}
+function suggest(c){
+  const d=c.dueAt-now();let first;
+  switch(c.type){
+    case 'missed_pickup':first=(d<24*H||c.ship.tier!=='Standard')?'retender':'repickup';break;
+    case 'traffic_delay':first='confirm_eta';break;
+    case 'damaged_package':first=(c.ship.timeSensitive||c.ship.tier==='Contract SLA'||c.ship.value>=2000)?'replace':'credit';break;
+    case 'incorrect_address':first='verify_address';break;
+    default:first=/dock closed|sign/i.test(c.cause)?'reschedule':'reattempt';
+  }
+  const ids=Object.keys(A).filter(k=>A[k].t.includes(c.type));
+  return [first,...ids.filter(x=>x!==first)];
+}
+const isStale=c=>c.status!=='resolved'&&c.plan&&c.updates.length&&c.updates[c.updates.length-1].planKey!==planKey(c.plan);
+function fixStat(cause,action){
+  let n=0,ok=0;S.cases.forEach(c=>{if(c.cause===cause&&c.fix&&c.fix.action===action){n++;if(c.fix.worked)ok++}});
+  return{n,ok};
+}
+
+/* ---------- data ---------- */
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function addH(c,at,by,text,kind){c.version++;c.history.push({n:c.history.length+1,v:c.version,at,by,own:c.owner,kind:kind||'system',text})}
+function blank(sp,t){
+  const P=m=>t-m*M,Fu=m=>t+m*M;
+  return{id:sp.id,version:0,type:sp.type,cause:sp.cause,status:sp.status||'open',owner:sp.owner||null,attempt:sp.att||1,customerContacted:!!sp.cc,
+    detectedAt:P(sp.det),dueAt:Fu(sp.due),
+    ship:{order:sp.order,customer:sp.cust,contact:sp.contact,city:sp.city,lane:sp.hub+' to '+sp.city,carrier:sp.carrier,driver:sp.driver||'Contracted driver',value:sp.value,tier:sp.tier,items:sp.items,timeSensitive:!!sp.ts,suggestedAddress:sp.addr||''},
+    signals:sp.sig.map(([src,m,text])=>({src,at:P(m),text})),plan:null,updates:[],history:[]};
+}
+function seed(){
+  const t=now(),P=m=>t-m*M;
+  const s={v:2,next:2100,inc:0,prevented:0,merged:0,minc:0,tests:{find:[],causes:[]},cases:[],inbox:[],aiLog:Array.from({length:26},(_,i)=>({at:t-(i*6+2)*H,kept:i%9!==4}))};
+  const W=windows(),tomorrow=W.find(w=>!w.startsWith('Today'));
+  const hm=m=>fmtT(t+m*M);
+  const specs=[
+    {id:'EX-2041',order:'RW-48213',cust:'Harbor Dental Supply',contact:'Dana Whitfield',city:'Worcester, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Carlos Méndez',value:4820,tier:'Contract SLA',items:'12 cartons of exam gloves, 4 of sterilization pouches',ts:1,type:'failed_delivery',cause:'Receiving dock closed',det:95,due:-50,cc:1,
+      sig:[['Driver message',95,'At the loading dock. Door is locked and nobody answered after 15 minutes.'],['GPS export',82,'Vehicle stopped at the Worcester site for 18 minutes, then left the stop.'],['Customer-service ticket',58,'Customer called asking where the delivery is. Says the dock only receives 8 AM to 2 PM.']]},
+    {id:'EX-2042',order:'RW-48377',cust:'Summit Ridge Pharmacy',contact:'Robert Chen',city:'Manchester, NH',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Tomás Rivera',value:6400,tier:'Contract SLA',items:'8 totes of prescription packaging supplies',ts:1,type:'incorrect_address',cause:'Suite/dock number missing',det:55,due:150,cc:1,addr:'Building B, Receiving Dock, 210 Elm Park Dr, Manchester, NH 03101',
+      sig:[['Driver message',55,'Address is a medical plaza. No building or dock listed, cannot find receiving.'],['Customer-service ticket',30,'Pharmacy manager called. Says receiving is at the back of Building B.']]},
+    {id:'EX-2043',order:'RW-48102',cust:'Lakeview Veterinary Group',contact:'Miguel Alvarez',city:'Albany, NY',hub:'Hartford hub',carrier:'Northline Freight',driver:'Contracted driver',value:3150,tier:'Priority',items:'6 cartons of surgical supplies, 2 pallets of food',type:'damaged_package',cause:'Pallet shifted in transit',det:40,due:180,owner:'priya',status:'progress',
+      sig:[['Carrier portal',40,'Delivered with exception: 3 cartons crushed on the left side of the pallet.'],['Customer-service ticket',22,'Customer sent photos of the crushed cartons.']],
+      plan:{action:'replace',params:{window:tomorrow}},upd:10},
+    {id:'EX-2044',order:'RW-47990',cust:'Pioneer Office Interiors',contact:'Karen Doyle',city:'Hartford, CT',hub:'Hartford hub',carrier:'Northline Freight',driver:'Contracted driver',value:1280,tier:'Standard',items:'20 boxes of desk organizers',type:'missed_pickup',cause:'Carrier late to dock',det:130,due:300,owner:'dev',
+      sig:[['Carrier portal',130,'Pickup not completed. No truck assigned for this load.'],['Dispatch spreadsheet',105,'Load 14 not staged. Carrier ETA cell is blank.']]},
+    {id:'EX-2045',order:'RW-48431',cust:'Northeast Lab Partners',contact:'Priti Shah',city:'Providence, RI',hub:'Providence hub',carrier:'Apex Last Mile',driver:'Contracted driver',value:7200,tier:'Contract SLA',items:'3 insulated shippers of lab reagents',ts:1,type:'missed_pickup',cause:'Driver shortage / no truck assigned',det:20,due:210,cc:1,owner:'dev',
+      sig:[['Carrier portal',20,'Pickup window closed with no driver on site.'],['Customer-service ticket',12,'Customer asking for a pickup time. Reagents need cold storage.']]},
+    {id:'EX-2046',order:'RW-48350',cust:'Beacon Hill Catering Co.',contact:'Laura Nguyen',city:'Boston, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Tomás Rivera',value:890,tier:'Priority',items:'14 cases of paper goods and napkins',type:'traffic_delay',cause:'Highway construction',det:25,due:90,owner:'marcus',status:'progress',
+      sig:[['GPS export',25,'Vehicle 22 averaged 9 mph on I-93 southbound for 35 minutes.'],['Driver message',18,'Lane closures near exit 18, adding about 50 minutes.']],
+      plan:{action:'confirm_eta',params:{window:`Today, ${hm(85)}–${hm(145)}`}},upd:6},
+    {id:'EX-2047',order:'RW-48166',cust:'Granite State Hardware',contact:'Tom Beaulieu',city:'Nashua, NH',hub:'Manchester hub',carrier:'Apex Last Mile',driver:'Contracted driver',value:2210,tier:'Standard',items:'5 cartons of power tool accessories',type:'failed_delivery',cause:'No one available to sign',det:180,due:1200,owner:'priya',
+      sig:[['Carrier portal',180,'Attempt 1 failed. No signer on site.']]},
+    {id:'EX-2048',order:'RW-48009',cust:'Cedar & Pine Furniture',contact:'Ellen Marsh',city:'Portland, ME',hub:'Boston hub',carrier:'Summit Express',driver:'Contracted driver',value:4300,tier:'Standard',items:'2 crates of chair hardware',type:'traffic_delay',cause:'Weather',det:15,due:360,owner:'marcus',
+      sig:[['Carrier portal',15,'Heavy rain on I-95. Carrier reports a 2 hour slowdown.']]},
+    {id:'EX-2049',order:'RW-47871',cust:'Riverside Elementary Facilities',contact:'Grace Okafor',city:'Springfield, MA',hub:'Hartford hub',carrier:'BlueRiver Carriers',driver:'Contracted driver',value:760,tier:'Priority',items:'10 cartons of classroom supplies',cc:1,type:'damaged_package',cause:'Insufficient packaging',det:360,due:1800,owner:'ana',status:'waiting',
+      sig:[['Customer-service ticket',360,'Customer reports torn cartons and wet contents.'],['Carrier portal',340,'Delivered. Driver noted damaged packaging at drop-off.']],
+      plan:{action:'credit',params:{credit:'Partial credit (50%)'}},upd:170},
+    {id:'EX-2050',order:'RW-48288',cust:'Metro Copy & Print',contact:'Sam Ibarra',city:'Cambridge, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Luis Ortega',value:340,tier:'Standard',items:'3 cartons of paper',type:'incorrect_address',cause:'Address typo at order entry',det:240,due:1560,addr:'77 Massachusetts Ave, Cambridge, MA 02139',
+      sig:[['Driver message',240,'Street name on the label is misspelled. No such street on the route.'],['Dispatch spreadsheet',230,'Order entered by phone. Address typed manually.']]},
+    {id:'EX-2051',order:'RW-48395',cust:'Bayside Clinic Group',contact:'Nora Fitch',city:'Portsmouth, NH',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Tomás Rivera',value:1900,tier:'Contract SLA',items:'9 cartons of exam room supplies',type:'traffic_delay',cause:'Route overloaded (too many stops)',det:12,due:50,owner:'priya',
+      sig:[['GPS export',12,'Vehicle 31 is 6 stops behind schedule.'],['Driver message',8,'Running late. Two stops took twice as long as planned.']]},
+    {id:'EX-2052',order:'RW-47921',cust:'Old Colony Paper',contact:'Ben Carvalho',city:'Brockton, MA',hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Luis Ortega',value:1500,tier:'Priority',items:'6 pallets of copy paper',att:2,type:'failed_delivery',cause:'Access restricted / gate code missing',det:70,due:-20,owner:'marcus',status:'waiting',
+      sig:[['Driver message',70,'Second attempt. Gate is locked and the code is not on the order.'],['Carrier portal',66,'Attempt 2 failed: access restricted.']],
+      plan:{action:'reattempt',params:{window:tomorrow}},upd:25}
+  ];
+  specs.forEach(sp=>{
+    const c=blank(sp,t);
+    addH(c,c.detectedAt,'system',`Exception detected from ${sp.sig[0][0]}`,'system');
+    if(c.owner){
+      addH(c,P(sp.det-2),'system',`Auto-assigned to ${U(c.owner).name}`,'assign');
+      if(c.status!=='open')addH(c,P(sp.det-6),c.owner,'Started work on the case','work');
+    }
+    if(sp.plan){
+      c.plan=sp.plan;
+      const at=P(sp.upd);
+      c.updates.push({at,by:c.owner,channel:'Email',text:makeMsg(c,sp.plan),planKey:planKey(sp.plan)});
+      addH(c,at,c.owner,`Sent customer update by Email (simulated): ${A[sp.plan.action].label}`,'work');
+    }
+    if(c.id==='EX-2051'){c.handoff={from:'marcus',at:P(4)};addH(c,P(4),'marcus','Marcus Bell asked Priya Nair to hand the case off','request')}
+    s.cases.push(c);
+  });
+  /* 90 days of synthetic history so recurring causes are visible */
+  const r=rng(11),pick=a=>a[Math.floor(r()*a.length)];
+  const CITY=['Worcester, MA','Springfield, MA','Hartford, CT','Providence, RI','Nashua, NH','Albany, NY','Portland, ME','Lowell, MA','New Haven, CT','Burlington, VT'];
+  const HUBS=['Boston hub','Hartford hub','Providence hub','Manchester hub'];
+  let idx=0;
+  CAUSES.forEach(ca=>{
+    for(let i=0;i<ca.w;i++){
+      const carrier=ca.n==='Carrier late to dock'&&r()<.72?'Northline Freight':ca.n==='Driver shortage / no truck assigned'&&r()<.5?'Apex Last Mile':ca.n==='Receiving dock closed'&&r()<.6?'RouteWise Fleet':pick(CARRIERS);
+      const city=CITY[Math.floor(r()*r()*CITY.length)],hub=pick(HUBS);
+      const tw=ca.a.reduce((x,y)=>x+y[2],0);let roll=r()*tw,act=ca.a[0];
+      for(const a of ca.a){if(roll<a[2]){act=a;break}roll-=a[2]}
+      const u=Math.pow((i+r())/ca.w,ca.tr);/* tr>1 bunches cases into recent weeks */
+      const det=t-(1+u*88)*D;
+      s.cases.push({id:'EX-'+(1000+idx++),version:1,type:ca.t,cause:ca.n,status:'resolved',owner:pick(['priya','marcus','dev','ana']),attempt:1,customerContacted:r()<.4,seed:true,
+        detectedAt:det,dueAt:det+D,resolvedAt:det+(30+r()*400)*M,handleSec:140+r()*200,
+        fix:{action:act[0],worked:r()<act[1]},
+        ship:{order:'RW-'+(40000+idx*7),customer:'Synthetic account '+idx,contact:'Contact',city,lane:hub+' to '+city,carrier,driver:'',value:500+Math.round(r()*4000),tier:'Standard',items:'Mixed cartons',timeSensitive:false,suggestedAddress:''},
+        signals:[],plan:null,updates:[],history:[]});
+    }
+  });
+  s.inbox=INBOX_SEED.map((m,i)=>({id:'M-'+(i+1),src:m.src,from:m.from,at:t-m.ago*M,text:m.text,status:'new'}));
+  return s;
+}
+function load(){
+  const raw=LS.get(KEY);
+  if(raw){try{const s=JSON.parse(raw);if(s&&s.v===2)return s}catch(e){}}
+  const s=seed();
+  if(raw)REMOTE.reset=true;
+  REMOTE.quiet=true;push(JSON.stringify(s));REMOTE.quiet=false;
+  return REMOTE.ok?s:JSON.parse(REMOTE.cache);
+}
+let S=load();
+const save=()=>LS.set(KEY,JSON.stringify(S));
+const V={tab:'queue',sel:null,base:0,filter:'open',type:'all',q:'',draft:null,openedAt:{},test:null,renderedVer:0,fresh:null,period:30};
+function me(){return U(SS.get('rw_who')||'jamal')}
+const cur=()=>S.cases.find(c=>c.id===V.sel);
+const mine=c=>c.owner===me().id;
+
+/* one place where every change is written: checks the version, appends to history */
+function write(c,fn,texts,kind,opts){
+  opts=opts||{};kind=kind||'work';
+  const by=opts.by||me().id;
+  const raw=LS.get(KEY);if(raw){try{S=JSON.parse(raw)}catch(e){}}
+  const cc=S.cases.find(x=>x.id===c.id);if(!cc)return{blocked:true};
+  const oldV=cc.version;
+  if(!opts.noCheck&&cc.version!==V.base)return{conflict:true};
+  if(fn(cc)===false)return{blocked:true};
+  cc.version++;
+  (Array.isArray(texts)?texts:[texts]).forEach(tx=>cc.history.push({n:cc.history.length+1,v:cc.version,at:now(),by,own:cc.owner,kind,text:tx}));
+  REMOTE.quiet=!opts.retried;save();REMOTE.quiet=false;
+  if(!REMOTE.ok){
+    if(!opts.retried)return write(c,fn,texts,kind,Object.assign({},opts,{retried:true}));
+    return{blocked:true};
+  }
+  if(V.sel===cc.id&&(!opts.noCheck||(opts.follow&&V.base===oldV)))V.base=cc.version;
+  return{ok:true,c:cc};
+}
+function toast(msg){const el=$('#toast');el.textContent=msg;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{el.hidden=true},3600)}
+function afterWrite(r,okMsg){
+  if(r.conflict){toast('This case changed while you were on it. Review the update first.');renderCase();renderQueue();return false}
+  if(r.blocked){toast('Someone else already owns this case. Nothing was changed.');S.prevented++;save();renderCase();renderQueue();return false}
+  if(okMsg)toast(okMsg);
+  renderCase();renderQueue();return true;
+}
+
+/* ---------- ownership ---------- */
+function pickOwner(c){
+  const load={};STAFF.forEach(u=>load[u.id]=0);
+  S.cases.forEach(x=>{if(x.status!=='resolved'&&x.owner)load[x.owner]++});
+  let pool=['priya','marcus'];
+  if(c.type==='missed_pickup')pool=c.ship.carrier==='RouteWise Fleet'?['priya','marcus']:['dev'];
+  if(c.type==='damaged_package')pool=['ana'];
+  return pool.sort((a,b)=>load[a]-load[b])[0];
+}
+function assignAllUnowned(){
+  const raw=LS.get(KEY);if(raw){try{S=JSON.parse(raw)}catch(e){}}
+  const before=cur(),inSync=!!before&&V.base===before.version;
+  let n=0;
+  S.cases.filter(c=>c.status!=='resolved'&&!c.owner).sort((a,b)=>prio(b).total-prio(a).total).forEach(c=>{
+    const o=pickOwner(c);c.owner=o;c.version++;
+    c.history.push({n:c.history.length+1,v:c.version,at:now(),by:me().id,own:o,kind:'assign',text:`Assigned to ${U(o).name} by workload`});n++;
+  });
+  save();
+  const after=cur();if(after&&inSync)V.base=after.version;
+  toast(n?`Assigned ${n} exception${n>1?'s':''}. Every open case has an owner.`:'Every open case already has an owner.');
+  renderQueue();renderCase();
+}
+const INCOMING=[
+  {type:'missed_pickup',cause:'Carrier late to dock',carrier:'Northline Freight',cust:'Elm Street Pharmacy',contact:'Hannah Cole',city:'Lowell, MA',tier:'Priority',value:2600,ts:1,src:'Carrier portal',text:'Pickup window closed with no truck at the dock.',due:300,items:'5 cartons of pharmacy supplies'},
+  {type:'traffic_delay',cause:'Highway construction',carrier:'RouteWise Fleet',cust:'Coastal Bakery Supply',contact:'Vic Tran',city:'Salem, MA',tier:'Standard',value:640,src:'GPS export',text:'Vehicle idle for 30 minutes on Route 1 northbound.',due:150,items:'8 sacks of flour and packaging'},
+  {type:'damaged_package',cause:'Insufficient packaging',carrier:'BlueRiver Carriers',cust:'Quinn Optical',contact:'Ari Quinn',city:'Warwick, RI',tier:'Priority',value:1450,src:'Customer-service ticket',text:'Customer reports crushed corners on two cartons.',due:1200,cc:1,items:'4 cartons of lens cases'},
+  {type:'incorrect_address',cause:'Suite/dock number missing',carrier:'RouteWise Fleet',cust:'Fenway Family Clinic',contact:'Dr. Mia Grant',city:'Boston, MA',tier:'Contract SLA',value:3900,ts:1,src:'Driver message',text:'No suite number on the label. Building has four entrances.',due:180,items:'6 cartons of clinic supplies',addr:'Suite 210, 44 Brookline Ave, Boston, MA 02215'},
+  {type:'failed_delivery',cause:'No one available to sign',carrier:'Apex Last Mile',cust:'Tri-County Auto Parts',contact:'Joe Salerno',city:'Attleboro, MA',tier:'Standard',value:1120,src:'Carrier portal',text:'Attempt 1 failed. No signer on site.',due:600,items:'7 cartons of brake parts'},
+  {type:'failed_delivery',cause:'Access restricted / gate code missing',carrier:'RouteWise Fleet',cust:'Mill River Storage',contact:'Kim Yoon',city:'Holyoke, MA',tier:'Priority',value:2100,src:'Driver message',text:'Gate is locked and there is no code on the order.',due:90,items:'12 cartons of shelving'}
+];
+function simulateNew(){
+  const raw=LS.get(KEY);if(raw){try{S=JSON.parse(raw)}catch(e){}}
+  const tpl=INCOMING[S.inc%INCOMING.length];S.inc++;
+  const id='EX-'+(S.next++);
+  const c=blank({id,order:'RW-'+(48500+S.next),cust:tpl.cust,contact:tpl.contact,city:tpl.city,hub:'Boston hub',carrier:tpl.carrier,driver:tpl.carrier==='RouteWise Fleet'?'Luis Ortega':'Contracted driver',value:tpl.value,tier:tpl.tier,items:tpl.items,ts:tpl.ts,type:tpl.type,cause:tpl.cause,det:0,due:tpl.due,cc:tpl.cc,addr:tpl.addr,sig:[[tpl.src,0,tpl.text]]},now());
+  addH(c,c.detectedAt,'system',`Exception detected from ${tpl.src}`,'system');
+  c.owner=pickOwner(c);
+  addH(c,now(),'system',`Auto-assigned to ${U(c.owner).name}`,'assign');
+  S.cases.push(c);save();V.fresh=id;
+  const p=prio(c);
+  toast(`New exception for ${tpl.cust}: ${p.name} (${p.total}), assigned to ${U(c.owner).name}.`);
+  renderQueue();
+}
+function simulateTeammate(){
+  const c=cur();if(!c||c.status==='resolved'){toast('Open an unresolved case first, then simulate a teammate edit.');return}
+  const other=(c.owner&&c.owner!==me().id?c.owner:['priya','marcus','dev'].find(x=>x!==me().id&&x!==c.owner));
+  const notes=['Customer called back asking for an update.','Carrier confirmed the truck is on the way.','Customer confirmed a receiving contact is on site until 2 PM.'];
+  const r=write(c,()=>{},`Note: ${notes[c.version%notes.length]}`,'note',{by:other,noCheck:true});
+  if(r.ok){toast(`${U(other).name} just added a note to ${c.id}.`);renderCase();renderQueue()}
+}
+const REPLIES={
+  driver:{traffic_delay:'Moving again. New ETA about 50 minutes from now.',failed_delivery:'Left a card at the door. Can return after 2 PM if the customer confirms.',incorrect_address:'Site has two entrances. Receiving is on the rear lot.',damaged_package:'Photos taken at drop-off and sent to the carrier.',missed_pickup:'Not on this route. Check with the carrier.'},
+  carrier:{missed_pickup:'Truck assigned. Earliest pickup tomorrow at 7 AM.',damaged_package:'Claim form started. Photos requested from the customer.',traffic_delay:'Driver reports a slowdown and expects to arrive later today.',failed_delivery:'Can re-attempt on the next route run.',incorrect_address:'Carrier has the address as entered. Needs the corrected one.'}
+};
+function askParty(who){
+  const c=cur();if(!c||!mine(c))return;
+  const label=who==='driver'?'driver':'carrier';
+  const r=write(c,cc=>{if(cc.owner!==me().id)return false;if(cc.status==='open')cc.status='progress'},`Asked the ${label} for a status update (simulated)`,'work');
+  if(!afterWrite(r,`Message sent to the ${label} (simulated). A reply will arrive shortly.`))return;
+  const id=c.id;
+  setTimeout(()=>{
+    const cc=S.cases.find(x=>x.id===id);if(!cc)return;
+    const text=(REPLIES[who]||{})[cc.type]||'Received. Checking now.';
+    write(cc,x=>{x.signals.push({src:who==='driver'?'Driver message':'Carrier portal',at:now(),text})},`${who==='driver'?'Driver':'Carrier'} replied (simulated)`,'system',{by:'system',noCheck:true,follow:true});
+    renderQueue();if(V.sel===id)renderCase();
+  },3500);
+}
+
+/* ---------- 2.0: one case per order, from any source ---------- */
+const openByOrder=order=>S.cases.find(c=>c.status!=='resolved'&&c.ship.order===order);
+/* drivers type "rw-48684", "RW 48684" or "RW48684" on the truck iPad (found in acceptance test AT5) */
+const orderIn=text=>{const m=String(text).match(/\bRW[-\s]?(\d{5})\b/i);return m?'RW-'+m[1]:null};
+function reload(){const raw=LS.get(KEY);if(raw){try{S=JSON.parse(raw)}catch(e){}}}
+/* adds a report to the case already open for that order, instead of opening a second one */
+function mergeInto(c,src,text,label){
+  c.signals.push({src,at:now(),text});
+  c.version++;
+  c.history.push({n:c.history.length+1,v:c.version,at:now(),by:'system',own:c.owner,kind:'system',text:`${label} merged into this case. Same order, so no second case was opened.`});
+  if(!c.owner){
+    c.owner=pickOwner(c);c.version++;
+    c.history.push({n:c.history.length+1,v:c.version,at:now(),by:'system',own:c.owner,kind:'assign',text:`Auto-assigned to ${U(c.owner).name}`});
+  }
+  S.merged++;
+}
+function newCaseFrom(order,cause,src,text,classNote){
+  const o=ORDERS[order],id='EX-'+(S.next++);
+  const c=blank({id,order,cust:o.cust,contact:o.contact,city:o.city,hub:o.hub,carrier:o.carrier,driver:o.driver,value:o.value,tier:o.tier,items:o.items,ts:o.ts,addr:o.addr,
+    type:CAUSES.find(x=>x.n===cause).t,cause,det:0,due:o.due,sig:[[src,0,text]]},now());
+  addH(c,now(),'system',`Exception detected from ${src}`,'system');
+  if(classNote)addH(c,now(),me().id,classNote,'system');
+  c.owner=pickOwner(c);
+  addH(c,now(),'system',`Auto-assigned to ${U(c.owner).name}`,'assign');
+  S.cases.push(c);V.fresh=id;
+  return c;
+}
+
+/* ---------- 2.0: AI inbox ---------- */
+function inboxOpen(){return S.inbox.filter(m=>m.status==='new').length}
+function highlight(text,hits){
+  let h=esc(text);
+  [...hits].sort((a,b)=>b.length-a.length).forEach(k=>{h=h.replace(new RegExp('\\b('+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')\\b','ig'),'<mark>$1</mark>')});
+  return h;
+}
+function renderInbox(){
+  const items=[...S.inbox].sort((a,b)=>(a.status==='new'?0:1)-(b.status==='new'?0:1)||b.at-a.at);
+  const card=m=>{
+    const g=classify(m.text),order=orderIn(m.text),dup=order&&openByOrder(order),known=order&&ORDERS[order];
+    const pick=m.pick||g.cause,lo=g.conf<.6;
+    if(m.status!=='new'){
+      return `<div class="msg done"><div><div class="meta"><span class="src">${esc(m.src)}</span>${esc(m.from)} · ${ago(m.at)}</div><p class="raw">${esc(m.text)}</p></div>
+        <div class="ai"><div class="lbl">DONE</div><p style="margin-top:4px">${m.status==='merged'?`Merged into <button class="link" data-a="open" data-id="${m.caseId}">${m.caseId}</button>. No duplicate case.`:`Case <button class="link" data-a="open" data-id="${m.caseId}">${m.caseId}</button> created as <b>${esc(m.cause)}</b>.`}</p></div></div>`;
+    }
+    const opts=Object.keys(TYPES).map(t=>`<optgroup label="${TYPES[t].name}">${CAUSES.filter(c=>c.t===t).map(c=>`<option ${c.n===pick?'selected':''}>${esc(c.n)}</option>`).join('')}</optgroup>`).join('');
+    return `<div class="msg"><div>
+        <div class="meta"><span class="src">${esc(m.src)}</span>${esc(m.from)} · ${ago(m.at)}</div>
+        <p class="raw">${highlight(m.text,g.hits)}</p>
+        ${order?`<p class="meta" style="margin-top:8px">Order <b>${esc(order)}</b>${known?` · ${esc(known.cust)}, ${esc(known.city)}`:dup?` · ${esc(dup.ship.customer)}`:''}</p>`:''}
+        ${dup?`<div class="dupe"><b>${esc(dup.id)} is already open for this order</b>${dup.owner?`, owned by ${esc(U(dup.owner).name)}`:''}. Adding it there avoids a second case and a second phone call.</div>`:''}
+      </div>
+      <div class="ai"><div class="lbl">AI SUGGESTION</div>
+        ${g.pending?`<div class="guess pending">Asking Hugging Face…</div><p class="meta" style="margin-top:4px">The model is reading the message.</p>`:`<div class="guess">${TYPES[g.type].name}</div><span class="cause">Cause: ${esc(g.cause)}</span>
+        <div class="conf ${lo?'lo':''}"><span>Confidence</span><div class="meter"><i style="width:${Math.round(g.conf*100)}%"></i></div><b class="num">${Math.round(g.conf*100)}%</b></div>
+        ${g.hits.length?`<p class="meta" style="margin-top:4px">Read from: ${g.hits.map(h=>'“'+esc(h)+'”').join(', ')}</p>`:''}
+        ${lo?'<p class="lowc">Low confidence. Check the cause before you confirm.</p>':''}`}
+        <select data-a="mpick" data-id="${m.id}" aria-label="Cause">${opts}</select>
+        <div class="actions">${dup?`<button class="btn primary sm" data-a="merge" data-id="${m.id}">Add to ${esc(dup.id)}</button>`:`<button class="btn primary sm" data-a="confirm" data-id="${m.id}" ${known&&!g.pending?'':'disabled'}>${pick===g.cause?'Confirm and create case':'Create case with my choice'}</button>`}</div>
+      </div></div>`;
+  };
+  $('#inboxBody').innerHTML=`<h2>AI inbox</h2>
+    <p class="lead">Raw messages from drivers, carriers and customer service. The desk reads each one, suggests the exception type and cause, and spots when a case is already open for that order. <b>A person confirms every one.</b></p>
+    <span class="proto">${HF.on?`Hugging Face zero-shot model${HF.model?' · '+esc(HF.model.split('/').pop())+' · '+esc(HF.via):''}`:'Keyword model (offline). Start server.mjs to use the Hugging Face model'}</span>
+    ${accHtml()}
+    <div class="tryit"><input id="tryIn" type="text" placeholder="Paste a driver or carrier message, e.g. RW-48684 roadwork detour, running 40 min late" aria-label="Message to classify"><button class="btn" data-a="try">Classify</button></div>
+    <div class="msgs">${items.map(card).join('')||'<div class="empty"><h3>Inbox is empty</h3></div>'}</div>`;
+}
+function accHtml(){
+  const w=(S.aiLog||[]).filter(x=>now()-x.at<7*D);if(!w.length)return '';
+  const k=w.filter(x=>x.kept).length,pc=Math.round(k/w.length*100);
+  return `<div class="acc"><span>Last 7 days</span><b class="num">${pc}%</b><span>The person kept the AI's cause in <b>${k} of ${w.length}</b> messages. The ${w.length-k} corrections are saved as training examples for the Hugging Face model.</span></div>`;
+}
+function inboxConfirm(id){
+  reload();const m=S.inbox.find(x=>x.id===id);if(!m||m.status!=='new')return;
+  const g=classify(m.text),order=orderIn(m.text),pick=m.pick||g.cause;
+  if(g.pending){toast('Hugging Face is still reading this message.');return}
+  if(!order||!ORDERS[order]){toast('No order number found in the message.');return}
+  const note=pick===g.cause?`Classified as ${pick} (${g.src==='hf'?'Hugging Face '+HF.model.split('/').pop():'keyword model'}, ${Math.round(g.conf*100)}%). Confirmed by ${me().name}`:`AI suggested ${g.cause}. ${me().name} changed it to ${pick}`;
+  const c=newCaseFrom(order,pick,m.src,m.text,note);
+  m.status='created';m.caseId=c.id;m.cause=pick;(S.aiLog=S.aiLog||[]).push({at:now(),kept:pick===g.cause,text:m.text,ai:g.cause,label:pick,model:g.src==='hf'?HF.model:'keywords'});save();
+  const p=prio(c);
+  toast(`${c.id} created: ${p.name} (${p.total}), assigned to ${U(c.owner).name}.`);
+  renderChrome();renderInbox();
+}
+function inboxMerge(id){
+  reload();const m=S.inbox.find(x=>x.id===id);if(!m||m.status!=='new')return;
+  const c=openByOrder(orderIn(m.text));if(!c)return;
+  mergeInto(c,m.src,m.text,`${m.src} from ${m.from}`);
+  m.status='merged';m.caseId=c.id;save();
+  toast(`Added to ${c.id}. No duplicate case was opened.`);
+  renderChrome();renderInbox();
+}
+function simulateMsg(){
+  reload();const x=EXTRA_MSGS[S.minc%EXTRA_MSGS.length];S.minc++;
+  S.inbox.push({id:'M-'+(S.inbox.length+1),src:x.src,from:x.from,at:now(),text:x.text,status:'new'});save();
+  V.tab='inbox';renderChrome();renderInbox();toast('New message in the AI inbox.');
+}
+function tryMsg(){
+  const i=$('#tryIn');if(!i||!i.value.trim())return;
+  reload();S.inbox.push({id:'M-'+(S.inbox.length+1),src:'Pasted message',from:me().name,at:now(),text:i.value.trim(),status:'new'});save();
+  renderChrome();renderInbox();
+}
+
+/* ---------- 2.0: driver app ---------- */
+function drv(){return V.drv||(V.drv={stop:ROUTE[0].order,type:null,photo:false,last:null})}
+function renderDriver(){
+  const d=drv(),mineRep=S.cases.filter(c=>c.signals.some(s=>s.src==='Driver app'));
+  const stops=ROUTE.map(r=>`<button class="stop" data-a="dstop" data-o="${r.order}" aria-pressed="${d.stop===r.order}"><b>${esc(r.cust)}</b><small>${esc(r.eta)} · ${esc(r.city)} · ${esc(r.order)}</small></button>`).join('');
+  const big=Object.keys(TYPES).map(t=>`<button data-a="dtype" data-t="${t}" aria-pressed="${d.type===t}">${TYPES[t].name.replace(' attempt','')}</button>`).join('');
+  let body;
+  if(d.last){
+    const c=S.cases.find(x=>x.id===d.last.caseId),o=c&&c.owner?U(c.owner):null;
+    body=`<div class="sent ${d.last.merged?'merge':''}"><b>${d.last.merged?'Already reported. Added to '+esc(c.id):'Reported. Case '+esc(c.id)}</b>
+      <p>${d.last.merged?'This stop already has an open case, so no second case was opened.':'It is on the dispatch queue now, ranked and assigned.'}</p>
+      <p><b>${o?esc(o.name):'Dispatch'}</b> owns it. Only ${o?esc(o.name.split(' ')[0]):'dispatch'} will contact you about this stop, within 15 minutes.</p></div>
+      ${d.undo&&now()-d.last.at<10000?`<div class="undo"><span>Tapped the wrong problem?</span><button class="btn sm" data-a="dundo">Undo (${Math.ceil((10000-(now()-d.last.at))/1000)} s)</button></div>`:''}
+      <button class="sendbig" data-a="dnew" style="background:var(--ink)">Report another problem</button>`;
+  }else{
+    body=`<h4>Which stop?</h4>${stops}
+      <h4 style="margin-top:4px">What went wrong?</h4><div class="big5">${big}</div>
+      ${voiceHtml(d)}
+      <button class="photo" data-a="dphoto">${d.photo?'<span class="thumb"></span><span>Photo attached · IMG_0412.jpg</span>':'<span style="font-size:22px">+</span><span>Add a photo (optional)</span>'}</button>
+      <button class="sendbig" data-a="dsend" ${d.type&&!(d.voice&&d.voice.status==='busy')?'':'disabled'}>Send</button>`;
+  }
+  $('#driverBody').innerHTML=`<h2>Driver app</h2>
+    <p class="lead">The truck iPad view for company drivers. One tap to report, and the driver knows who will call.</p>
+    <div class="drv">
+      <div class="phone"><div class="ph-top"><b>Carlos Méndez</b><small>Route 14 · Truck 22 · Boston hub</small></div><div class="ph-body">${body}</div></div>
+      <div class="side">
+        <h3>“Three people call me about the same failed drop. Give me one button.”</h3>
+        <p style="color:var(--muted)">Carlos Méndez, company driver (interview round 1)</p>
+        <h3 style="margin-top:24px;font-size:19px">New: say why, hands-free</h3>
+        <p style="font-size:15px">The tap says <b>what</b> went wrong. A short voice note says <b>why</b>. Two Hugging Face models turn it into a root cause: <b>Moonshine</b> writes down what the driver said, and a <b>zero-shot model</b> picks the cause among the three that fit the tapped type. Under 60% it is flagged for dispatch to confirm.</p>
+        <h3 style="margin-top:24px;font-size:19px">What happens when he taps Send</h3>
+        <ol><li>The report becomes an exception on the dispatch queue, with its priority reasons.</li>
+          <li>If that order already has an open case, the report is added to it. No second case.</li>
+          <li>The case gets one owner by workload.</li>
+          <li>The driver sees who owns it, so only one person calls him.</li></ol>
+        <h3 style="margin-top:24px;font-size:19px">Reports from the driver app</h3>
+        <ul class="myrep">${mineRep.map(c=>`<li><span><button class="link" data-a="open" data-id="${c.id}">${esc(c.id)}</button> · ${esc(c.ship.customer)}</span><span>${c.owner?esc(U(c.owner).name):'Unassigned'}</span></li>`).join('')||'<li><span style="color:var(--muted)">No reports yet today.</span></li>'}</ul>
+      </div>
+    </div>`;
+}
+function driverSend(){
+  const d=drv();if(!d.type)return;
+  reload();
+  const v=d.voice&&d.voice.status==='done'&&d.voice.cause?d.voice:null;
+  const r=ROUTE.find(x=>x.order===d.stop),text=`One-tap report: ${TYPES[d.type].name}${d.photo?'. Photo attached (IMG_0412.jpg)':''}${v?`. Voice note: "${v.text}"`:'.'}`;
+  const snap=JSON.stringify(S);
+  const open=openByOrder(r.order);
+  const note=v?`Type set by the driver in one tap: ${TYPES[d.type].name}. Cause from the voice note: ${v.cause} (Hugging Face ${v.asrModel.split('/')[1]} + ${v.model.split('/')[1]}, ${Math.round(v.conf*100)}%)${v.conf<.6?'. Low confidence: dispatch should confirm the cause':''}`
+    :`Type set by the driver in one tap: ${TYPES[d.type].name}. Cause not reported, filled in with the most common one for this type`;
+  let c;
+  if(open){mergeInto(open,'Driver app',text,'Driver report from Carlos Méndez');c=open;d.last={caseId:c.id,merged:true}}
+  else{c=newCaseFrom(r.order,v?v.cause:LIKELY[d.type],'Driver app',text,note);if(v)c.voiceText=v.text;d.last={caseId:c.id,merged:false}}
+  d.last.at=now();d.undo=snap;
+  save();d.type=null;d.photo=false;d.voice=null;
+  renderChrome();renderDriver();
+  clearInterval(driverSend.t);driverSend.t=setInterval(()=>{if(!d.last||now()-d.last.at>10000){clearInterval(driverSend.t);d.undo=null}if(V.tab==='driver')renderDriver()},1000);
+}
+/* ---------- Hugging Face: driver voice note -> text -> root cause ----------
+   The mic (or a recorded sample note) is decoded to 16 kHz mono and sent to server.mjs, which runs
+   Moonshine (speech-to-text) and the zero-shot model limited to the 3 causes of the tapped type. */
+const SAMPLE_NOTES=['Gate locked, no code','Lane closure on 93','Nobody at receiving','Cartons crushed, pallet slid','No Elm Street in town','Which suite? four buildings','Roads are pure ice','Boxes soaking wet','Eleven stops left at 3 PM','Signer went home sick'];
+function voiceHtml(d){
+  if(!HF.on)return `<div class="voice"><span class="vcause low">The AI server is starting up. Try again in a minute.</span></div>`;
+  const v=d.voice||{},rec=v.status==='rec',busy=v.status==='busy';
+  let out='';
+  if(busy)out=`<span class="vcause">Writing down the note and finding the cause…</span>`;
+  else if(v.status==='err')out=`<span class="vcause low">${esc(v.err)}</span>`;
+  else if(v.status==='done'&&!v.text)out=`<span class="vcause low">Could not hear anything. Try again closer to the mic.</span>`;
+  else if(v.status==='done')out=`<div class="heard">“${esc(v.text)}”</div>
+    <div class="vcause ${v.conf<.6?'low':''}">Cause: ${esc(v.cause)} · ${Math.round(v.conf*100)}%${v.conf<.6?' · not sure, dispatch will confirm':''}
+    <small>Hugging Face: ${esc(v.asrModel.split('/')[1])} + ${esc(v.model.split('/')[1])} · ${(v.ms/1000).toFixed(1)} s</small></div>`;
+  return `<div class="voice">
+    <button class="mic ${rec?'rec':''}" data-a="dvoice" ${busy||!d.type?'disabled':''}>${rec?'■ Stop and send to AI':'🎙 Say what happened'}</button>
+    ${d.type?'<span class="vcause" style="font-weight:400;color:var(--muted);font-size:12px">Online demo: your voice note stays in this browser.</span>':'<span class="vcause" style="font-weight:400;color:var(--muted)">Tap a problem first, then talk.</span>'}
+    ${out}
+    <select data-a="dsample" aria-label="Play a recorded driver note" ${busy||!d.type?'disabled':''}><option value="">Demo: play a recorded driver note…</option>${SAMPLE_NOTES.map((s,i)=>`<option value="v${String(i+1).padStart(2,'0')}">${i+1}. ${esc(s)}</option>`).join('')}</select>
+  </div>`;
+}
+async function toPcm16k(arrayBuf){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:16000});
+  try{const b=await ctx.decodeAudioData(arrayBuf);return b.getChannelData(0)}finally{ctx.close()}
+}
+async function voiceSend(pcm,src){
+  const d=drv();d.voice={status:'busy'};renderDriver();
+  try{
+    const r=await fetch('/api/voice?type='+encodeURIComponent(d.type)+(src?'&src='+src:''),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:pcm.buffer});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);
+    d.voice={status:'done',...j};
+  }catch(e){d.voice={status:'err',err:'The AI could not read the note ('+e.message+'). You can still send the report.'}}
+  if(V.tab==='driver')renderDriver();
+}
+async function voiceToggle(){
+  const d=drv();
+  if(d.voice&&d.voice.status==='rec'){d.rec&&d.rec.stop();return}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true}),chunks=[],rec=new MediaRecorder(stream);
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());d.rec=null;
+      try{voiceSend(await toPcm16k(await new Blob(chunks).arrayBuffer()),'mic')}catch(e){d.voice={status:'err',err:'Could not read the recording.'};renderDriver()}};
+    rec.start();d.rec=rec;d.voice={status:'rec'};renderDriver();
+  }catch(e){d.voice={status:'err',err:'No microphone access. Use a recorded driver note below.'};renderDriver()}
+}
+async function voiceSample(id){
+  if(!id)return;
+  const url='/samples/'+id+'.wav';
+  new Audio(url).play().catch(()=>{});
+  voiceSend(await toPcm16k(await (await fetch(url)).arrayBuffer()));
+}
+function driverUndo(){
+  const d=drv();if(!d.undo)return;
+  S=JSON.parse(d.undo);save();d.undo=null;d.last=null;clearInterval(driverSend.t);
+  toast('Report cancelled. Nothing was sent to dispatch.');renderChrome();renderDriver();
+}
+
+/* ---------- why deliveries fail: a day of driver reports (demo) ---------- */
+const DAY=[
+  {id:'d01',type:'failed_delivery',cust:'Mill River Storage',city:'Holyoke, MA'},{id:'d02',type:'failed_delivery',cust:'Westgate Office Park',city:'Newton, MA'},
+  {id:'d03',type:'failed_delivery',cust:'Riverbend Business Park',city:'Quincy, MA'},{id:'d04',type:'failed_delivery',cust:'Harborview Labs',city:'Boston, MA'},
+  {id:'d05',type:'failed_delivery',cust:'Kendall Dental Group',city:'Cambridge, MA'},{id:'d06',type:'failed_delivery',cust:'Pine Street Law',city:'Brookline, MA'},
+  {id:'d07',type:'failed_delivery',cust:'Summit Print Shop',city:'Somerville, MA'},{id:'d08',type:'traffic_delay',cust:'Lowell Medical Supply',city:'Lowell, MA'},
+  {id:'d09',type:'traffic_delay',cust:'Bay Colony Schools',city:'Plymouth, MA'},{id:'d10',type:'traffic_delay',cust:'Fenway Family Clinic',city:'Boston, MA'},
+  {id:'d11',type:'damaged_package',cust:'North Shore Hardware',city:'Salem, MA'},{id:'d12',type:'damaged_package',cust:'Granite Office Supply',city:'Waltham, MA'}
+];
+function dayOrder(i,r){const o='RW-'+(48700+i);ORDERS[o]={cust:r.cust,contact:'Receiving',city:r.city,hub:'Boston hub',carrier:'RouteWise Fleet',driver:'Carlos Méndez',value:600+i*150,tier:'Standard',items:'Mixed cartons',due:120+i*20};return o}
+/* Jamal's question, answered from today's driver-app reports: which cause shows up most */
+function whyHtml(){
+  const t=now(),rep=S.cases.filter(c=>t-c.detectedAt<D&&c.signals.some(s=>s.src==='Driver app'));
+  if(!rep.length)return `<div class="why"><div class="head">Why deliveries failed today</div><p class="wsrc">No driver reports yet today. Demo tools: Simulate a day of driver reports.</p></div>`;
+  const m={};rep.forEach(c=>{const x=m[c.cause]||(m[c.cause]={cause:c.cause,n:0,q:[]});x.n++;if(c.voiceText)x.q.push(c.voiceText)});
+  const list=Object.values(m).sort((a,b)=>b.n-a.n),max=list[0].n,top=list[0],heard=rep.some(c=>c.voiceText);
+  return `<div class="why"><div class="head">Why deliveries failed today: ${esc(top.cause)} (${top.n} of ${rep.length})</div>
+    <p class="wsrc">From ${rep.length} driver-app reports. ${heard?'Each cause was read from what the driver said in a voice note.':'<span class="guess">Drivers only tapped the type, so each cause was filled in with the most common one for that type.</span>'}</p>
+    <ol>${list.map(x=>`<li><b>${esc(x.cause)}</b><span class="n">${x.n}</span><div class="meter"><i style="width:${x.n/max*100}%"></i></div>${x.q.length?`<q>${esc(x.q[0])}</q>`:'<q class="g">Not said by any driver: guessed from the tap</q>'}</li>`).join('')}</ol></div>`;
+}
+async function simulateDay(){
+  if(!HF.on){toast('The AI server is starting up. Try again in a minute.');return}
+  const got=[];
+  for(let i=0;i<DAY.length;i++){
+    const r=DAY[i];toast(`Reading driver voice note ${i+1} of ${DAY.length}…`);
+    try{
+      const pcm=await toPcm16k(await (await fetch('/samples/'+r.id+'.wav')).arrayBuffer());
+      got[i]=await (await fetch('/api/voice?type='+r.type,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:pcm.buffer})).json();
+    }catch(e){toast('Could not read note '+(i+1)+'.')}
+  }
+  reload();
+  for(let i=0;i<DAY.length;i++){
+    const r=DAY[i],j=got[i]||{};
+    try{
+      const ok=j.text&&j.cause;
+      const c=newCaseFrom(dayOrder(i,r),ok?j.cause:LIKELY[r.type],'Driver app',`One-tap report: ${TYPES[r.type].name}${ok?`. Voice note: "${j.text}"`:'.'}`,
+        ok?`Type set by the driver in one tap: ${TYPES[r.type].name}. Cause from the voice note: ${j.cause} (Hugging Face ${j.asrModel.split('/')[1]} + ${j.model.split('/')[1]}, ${Math.round(j.conf*100)}%)${j.conf<.6?'. Low confidence: dispatch should confirm the cause':''}`:`Type set by the driver in one tap: ${TYPES[r.type].name}`);
+      if(ok)c.voiceText=j.text;
+    }catch(e){toast('Could not read note '+(i+1)+'.')}
+  }
+  save();V.tab='insights';renderChrome();renderTab();toast(`${DAY.length} driver voice reports read by the AI.`);
+}
+
+/* ---------- 2.0: are recurring causes going down? ---------- */
+function trendOf(cause){
+  const t=now();let cur=0,prev=0;
+  S.cases.forEach(c=>{if(c.cause!==cause)return;const a=t-c.detectedAt;if(a<30*D)cur++;else if(a<60*D)prev++});
+  const pct=prev?Math.round((cur-prev)/prev*100):null;
+  const dir=pct===null?'flat':pct<=-10?'down':pct>=10?'up':'flat';
+  return{cur,prev,pct,dir};
+}
+function trendHtml(tr){
+  if(tr.dir==='down')return `<span class="trend down">▼ Going down ${Math.abs(tr.pct)}%</span>`;
+  if(tr.dir==='up')return `<span class="trend up">▲ Going up ${tr.pct}%</span>`;
+  return `<span class="trend flat">● About the same</span>`;
+}
+function copySummary(){
+  const top=causeStats(30).slice(0,3),month=new Date().toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const lines=top.map((x,i)=>{const tr=trendOf(x.cause);return `${i+1}. ${x.cause}: ${x.n} cases (${tr.prev} the month before, ${tr.dir==='down'?'going down':tr.dir==='up'?'going up':'about the same'})`});
+  const text=`RouteWise delivery exceptions, ${month}\nTop 3 recurring causes:\n${lines.join('\n')}`;
+  try{navigator.clipboard.writeText(text).then(()=>toast('Summary copied. Paste it into an email.'),()=>toast('Could not copy. Select the text instead.'))}catch(e){toast('Could not copy. Select the text instead.')}
+}
+function execHtml(){
+  const top=causeStats(30).slice(0,3),tr=top.map(x=>trendOf(x.cause));
+  const down=tr.filter(x=>x.dir==='down').length;
+  const worst=top.find((x,i)=>tr[i].dir==='up');
+  const month=new Date().toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  return `<div class="exec"><div class="lbl">MONTHLY SUMMARY FOR LEADERSHIP</div>
+    <h3>Top 3 causes, ${month}, and whether they are going down</h3>
+    <div class="ex3">${top.map((x,i)=>`<div><div class="n">${x.n}</div><b>${esc(x.cause)}</b><div style="color:var(--muted);font-size:13.5px">${TYPES[x.type].name} · ${tr[i].prev} the month before</div>${trendHtml(tr[i])}</div>`).join('')}</div>
+    <p class="verdict"><b>${down} of 3 going down.</b> ${worst?`Watch <b>${esc(worst.cause.toLowerCase())}</b>: most cases come from ${esc(topOf(worst.carriers).k)}.`:'No top cause is growing.'}</p>
+    <div class="actions"><button class="btn sm" data-a="copy-sum">Copy summary for email</button></div></div>`;
+}
+
+/* ---------- render: chrome ---------- */
+function renderChrome(){
+  const w=$('#who');
+  if(!w.options.length)w.innerHTML=USERS.map(u=>`<option value="${u.id}">${esc(u.name)} (${esc(u.role)})</option>`).join('');
+  w.value=me().id;
+  const t=$('#typeSel');
+  if(!t.options.length)t.innerHTML='<option value="all">All exception types</option>'+Object.keys(TYPES).map(k=>`<option value="${k}">${TYPES[k].name}</option>`).join('');
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===V.tab)));
+  $('#deskView').hidden=V.tab!=='queue';$('#insView').hidden=V.tab!=='insights';$('#inboxView').hidden=V.tab!=='inbox';$('#driverView').hidden=V.tab!=='driver';
+  const n=inboxOpen();$('#inboxCnt').textContent=n||'';$('#inboxCnt').hidden=!n;
+  document.body.classList.toggle('show-case',!!V.sel&&V.tab==='queue');
+  renderPill();
+}
+function renderPill(){
+  const el=$('#testPill');
+  if(!V.test){el.innerHTML='';return}
+  const s=Math.round((now()-V.test.at)/1000);
+  el.innerHTML=`<span class="pill-test">Timing: ${V.test.k==='find'?'find urgent exceptions':'name top 3 causes'} <span class="num">${mmss(s)}</span><button data-a="test-stop">${V.test.k==='find'?'Stop':'Done'}</button></span>`;
+}
+
+/* ---------- render: queue ---------- */
+function queueSet(){
+  const open=S.cases.filter(c=>c.status!=='resolved');
+  const recent=S.cases.filter(c=>c.status==='resolved'&&!c.seed).sort((a,b)=>b.resolvedAt-a.resolvedAt);
+  return{open,recent};
+}
+function renderQueue(){
+  const{open,recent}=queueSet();
+  const P=new Map(open.map(c=>[c.id,prio(c)]));
+  const crit=open.filter(c=>P.get(c.id).tier==='critical').length;
+  const un=open.filter(c=>!c.owner).length;
+  const wait=open.filter(c=>c.status==='waiting').length;
+  const mineN=open.filter(mine).length;
+  const escN=open.filter(c=>c.escalated).length;
+  $('#qSum').textContent=open.length?`${crit} critical, ${un} without an owner. Highest priority first.`:'No open exceptions.';
+  const F=[['open','All open',open.length],['un','Unassigned',un],['mine','Mine',mineN],['waiting','Waiting',wait],['resolved','Resolved',recent.length]];
+  if(me().mgr||escN)F.splice(1,0,['esc','Escalated',escN]);
+  $('#qFilters').innerHTML=F.map(f=>`<button class="fchip" data-a="filter" data-f="${f[0]}" aria-pressed="${V.filter===f[0]}">${f[1]}<b>${f[2]}</b></button>`).join('');
+  const pend=inboxOpen();
+  $('#qAssign').innerHTML=(pend&&!me().viewer?`<button class="inboxnote" data-a="tab" data-t="inbox"><span>${pend} new message${pend>1?'s':''} waiting for a person to confirm the AI's reading</span><span>Open AI inbox</span></button>`:'')+((me().mgr&&un)?`<button class="btn sm assignall" data-a="assign-all">Assign the ${un} unowned exception${un>1?'s':''} by workload</button>`:'');
+  let list=V.filter==='resolved'?recent:open;
+  if(V.filter==='un')list=open.filter(c=>!c.owner);
+  if(V.filter==='mine')list=open.filter(mine);
+  if(V.filter==='waiting')list=open.filter(c=>c.status==='waiting');
+  if(V.filter==='esc')list=open.filter(c=>c.escalated);
+  if(V.type!=='all')list=list.filter(c=>c.type===V.type);
+  const q=V.q.trim().toLowerCase();
+  if(q)list=list.filter(c=>(c.ship.order+' '+c.ship.customer+' '+c.id).toLowerCase().includes(q));
+  const box=$('#qList');
+  if(!list.length){box.innerHTML=`<div class="empty"><h3>${V.filter==='resolved'?'Nothing resolved yet':'No exceptions match'}</h3><p>${V.filter==='resolved'?'Cases you resolve show up here.':'Clear the search or choose another filter.'}</p></div>`;return}
+  if(V.filter==='resolved'){box.innerHTML=list.map(rowHtml).join('');return}
+  list.sort((a,b)=>P.get(b.id).total-P.get(a.id).total||a.dueAt-b.dueAt);
+  let html='',last='';
+  list.forEach(c=>{const p=P.get(c.id);if(p.tier!==last){last=p.tier;const n=list.filter(x=>P.get(x.id).tier===p.tier).length;html+=`<div class="grp t-${p.tier}">${p.name} (${n})</div>`}html+=rowHtml(c)});
+  box.innerHTML=html;
+}
+function ownerHtml(c){
+  if(!c.owner)return '<span class="st unassigned">Unassigned</span>';
+  const u=U(c.owner);return `<span class="own"><span class="av" style="--h:${u.h}" aria-hidden="true">${u.ini}</span>${esc(u.name)}</span>`;
+}
+function rowHtml(c){
+  const p=prio(c),d=c.dueAt-now();
+  const due=c.status==='resolved'?`Resolved ${ago(c.resolvedAt)}`:(d<0?`Overdue ${dur(d)}`:`Due in ${dur(d)}`);
+  const chips=[...p.reasons].sort((a,b)=>b.p-a.p).slice(0,3).map(r=>`<span class="chip">${esc(r.l)}<b>+${r.p}</b></span>`).join('');
+  const st=c.status==='open'?(c.owner?'Not started':''):`<span class="st ${c.status}">${STATUS[c.status]}</span>`;
+  const stHtml=c.status==='open'&&c.owner?'<span class="st">Not started</span>':(c.status==='open'?'':st);
+  return `<button class="row t-${p.tier}${V.fresh===c.id?' fresh':''}" data-a="open" data-id="${c.id}" ${V.sel===c.id?'aria-current="true"':''}>
+    <div class="r1"><span class="rid">${esc(c.ship.order)}</span><span class="rcust">${esc(c.ship.customer)}</span>${c.status==='resolved'?'':`<span class="rscore" title="Priority score">${p.total}</span>`}</div>
+    <div class="r2"><span>${TYPES[c.type].name}${c.voiceText?` · <b title="From the driver's voice note">🎙 ${esc(c.cause)}</b>`:''}</span><span class="due ${d<0&&c.status!=='resolved'?'late':''}">${due}</span></div>
+    ${chips?`<div class="chips">${chips}</div>`:''}
+    <div class="r3">${stHtml}${ownerHtml(c)}${isStale(c)?'<span class="flag">Customer update out of date</span>':''}${c.handoff&&c.status!=='resolved'?`<span class="flag hand-f">Hand-off asked by ${esc(U(c.handoff.from).name.split(' ')[0])}</span>`:''}${c.escalated&&c.status!=='resolved'?'<span class="flag esc-f">Escalated to manager</span>':''}</div>
+  </button>`;
+}
+
+/* ---------- render: case ---------- */
+function emptyCase(){
+  const open=S.cases.filter(c=>c.status!=='resolved');
+  const top=open.map(c=>({c,p:prio(c)})).sort((a,b)=>b.p.total-a.p.total).slice(0,3);
+  return `<div class="empty"><h3>How this desk works</h3><p>Three steps for every exception. No training needed.</p>
+  <ol class="guide"><li><span><b>Open the top case.</b> The queue on the left is already sorted: the most urgent exception is first, and the chips under it say why.</span></li>
+  <li><span><b>Take it.</b> You become its only owner. Everyone else sees it locked, so nobody works it twice.</span></li>
+  <li><span><b>Pick the next step and send the update.</b> The desk suggests an action and writes the customer message from the case. You decide and press Send.</span></li></ol>
+  <div class="legend" aria-label="Score legend"><span style="background:var(--crit)">Critical 75+</span><span style="background:var(--high)">High 50-74</span><span style="background:var(--med)">Medium 30-49</span><span style="background:var(--low)">Low under 30</span></div>
+  ${top.length?`<p style="margin-top:12px"><b>Start with:</b> ${top.map(x=>`<button class="link" data-a="open" data-id="${x.c.id}">${esc(x.c.ship.customer)}</button> (${x.p.total})`).join(', ')}</p>`:''}</div>`;
+}
+function renderCase(){
+  const el=$('#casePane'),c=cur();
+  if(!c){el.innerHTML=emptyCase();return}
+  V.renderedVer=c.version;
+  const p=prio(c),done=c.status==='resolved',edit=mine(c)&&!done,conflict=c.version>V.base;
+  const stale=isStale(c);
+  const canAssign=!done&&(me().mgr||mine(c));
+  const ownerCtl=done?ownerHtml(c):canAssign?`<label class="ownersel">Owner <select data-a="assign" aria-label="Owner">${!c.owner?'<option value="">Unassigned</option>':''}${STAFF.map(u=>`<option value="${u.id}" ${c.owner===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}${c.owner?'<option value="">Release to queue</option>':''}</select></label>`:ownerHtml(c);
+  const newer=c.history.filter(h=>h.v>V.base);
+  const banner=conflict?`<div class="banner" role="alert"><div><b>This case was updated while you had it open.</b> Review the changes before you continue, so nothing gets overwritten.<ul>${newer.map(h=>`<li>${esc(U(h.by).name)}: ${esc(h.text)}</li>`).join('')}</ul></div><button class="btn primary sm" data-a="ack">Review and continue</button></div>`:'';
+  const sigs=[...c.signals].sort((a,b)=>a.at-b.at).map(s=>`<li><span class="src">${esc(s.src)}</span><time>${fmtDT(s.at)} (${ago(s.at)})</time><p>${esc(s.text)}</p></li>`).join('');
+  const srcN=new Set(c.signals.map(s=>s.src)).size;
+  const why=p.reasons.length?`<table class="why"><tbody>${p.reasons.map(r=>`<tr><td>${esc(r.l)}</td><td>+${r.p}</td></tr>`).join('')}</tbody><tfoot><tr><td>Priority score</td><td>${p.total}</td></tr></tfoot></table><p class="tiers">Critical from 75, High from 50, Medium from 30. Scores update as due times get closer.</p>`:'<p>This case is resolved, so it no longer has a priority score.</p>';
+  const d=c.dueAt-now();
+  const s=c.ship;
+  el.innerHTML=`
+  <button class="btn sm back" data-a="back">Back to queue</button>
+  <div class="chead">
+    <div class="top"><div><span class="cid">${c.id}</span><h2>${esc(s.customer)}</h2></div>${ownerCtl}</div>
+    <div class="badges"><span class="tier t-${p.tier}">${p.name}${done?'':' '+p.total}</span><span class="typ">${TYPES[c.type].name}</span>
+      <span class="st ${c.status==='open'?(c.owner?'':'unassigned'):c.status}">${c.status==='open'?(c.owner?'Not started':'Unassigned'):STATUS[c.status]}</span>
+      ${done?'':`<span class="due ${d<0?'late':''}"><b>${d<0?'Overdue by '+dur(d):'Due in '+dur(d)}</b></span>`}
+      ${c.escalated&&!done?'<span class="flag esc-f">Escalated to manager</span>':''}<span class="num" style="color:var(--muted);font-size:14px">Version ${c.version}</span></div>
+  </div>
+  ${banner}
+  <div class="cols">
+    <div>
+      <div class="sec"><h3>What happened</h3><p class="sub">${esc(c.cause)}. ${srcN} source${srcN===1?'':'s'} pulled into one view.</p>
+        <ul class="sig">${sigs||'<li><p>Synthetic history record.</p></li>'}</ul>
+        ${edit?`<div class="ask"><button class="btn sm" data-a="ask" data-w="driver">Ask the driver for status</button><button class="btn sm" data-a="ask" data-w="carrier">Ask the carrier for status</button></div>`:''}
+      </div>
+      <div class="sec"><h3>Why it ranks here</h3>${why}</div>
+      <div class="sec"><h3>Shipment</h3><dl class="ship">
+        <dt>Order</dt><dd>${esc(s.order)}</dd><dt>Contact</dt><dd>${esc(s.contact)}</dd><dt>Destination</dt><dd>${esc(s.city)}</dd>
+        <dt>Lane</dt><dd>${esc(s.lane)}</dd><dt>Carrier</dt><dd>${esc(s.carrier)}</dd><dt>Driver</dt><dd>${esc(s.driver||'Not recorded')}</dd>
+        <dt>Contents</dt><dd>${esc(s.items)}</dd><dt>Order value</dt><dd>${money(s.value)}</dd><dt>Service level</dt><dd>${esc(s.tier)}</dd>
+        <dt>Promised by</dt><dd>${fmtDT(c.dueAt)}</dd><dt>Detected</dt><dd>${fmtDT(c.detectedAt)}</dd></dl></div>
+    </div>
+    <div>${escHtml(c,edit,done)}${nextStepHtml(c,edit,done,stale,conflict)}</div>
+  </div>
+  <div class="full"><div class="sec"><h3>Case history</h3><p class="sub">Every change is added in order and never edited. Version numbers show the order.</p>
+    <ul class="hist-list">${[...c.history].reverse().map(h=>`<li><span class="ver">v${h.v}</span><div>${esc(h.text)}<small>${esc(U(h.by).name)}${h.by==='system'?'':''}, ${fmtDT(h.at)}</small></div></li>`).join('')||'<li><span></span><div>No history recorded for this synthetic record.</div></li>'}</ul>
+    ${edit?`<div class="notewrap"><input id="noteIn" type="text" placeholder="Add an internal note" aria-label="Internal note"><button class="btn sm" data-a="note">Add note</button></div>`:''}
+  </div></div>`;
+  if(edit)updatePreview();
+}
+function escHtml(c,edit,done){
+  if(done)return '';
+  const e=c.escalated;
+  if(e)return `<div class="escbox" role="status"><p><b>Escalated to manager</b> by ${esc(U(e.by).name)}, ${ago(e.at)}${e.reason?`: ${esc(e.reason)}`:''}.</p>${me().mgr?'<button class="btn primary sm" data-a="esc-done">Mark handled</button>':'<p class="sub" style="margin:0">The manager sees it in the Escalated list.</p>'}</div>`;
+  if(!edit)return '';
+  return `<div class="escbox" style="border-color:var(--line)"><p><b>Need the manager?</b> Escalate it. You stay the owner.</p><div class="escrow"><input id="escIn" type="text" maxlength="140" placeholder="Short reason (optional)" aria-label="Reason for escalating"><button class="btn sm" data-a="escalate">Escalate to manager</button></div></div>`;
+}
+function nextStepHtml(c,edit,done,stale,conflict){
+  if(done){
+    const u=c.updates[c.updates.length-1];
+    return `<div class="sec"><h3>Resolution</h3><div class="done-box"><p><b>${c.fix?A[c.fix.action].label:(c.plan?A[c.plan.action].label:'Resolved')}</b></p>
+      <p>${c.measured?`Resolved by ${esc(U(c.owner).name)} in ${mmss(c.handleSec)}.`:`Resolved ${fmtDT(c.resolvedAt)}.`}</p></div>
+      ${u?`<h4 style="margin:14px 0 6px;font-size:17px">Last customer update</h4><div class="preview">${esc(u.text)}</div>`:''}</div>`;
+  }
+  if(me().viewer)return `<div class="sec"><h3>Next step</h3><div class="lock"><p><b>Read-only view.</b></p><p>${esc(me().name)} can see every case and its history. Dispatch works the cases.</p></div></div>`;
+  if(!c.owner)return `<div class="sec"><h3>Next step</h3><div class="lock"><p><b>Nobody owns this case yet.</b></p><p>Take it to start work. Only the owner can send updates, so two people never work the same exception.</p><div class="actions"><button class="btn primary" data-a="take">Take this case</button></div></div></div>`;
+  if(!mine(c)){
+    const u=U(c.owner);
+    return `<div class="sec"><h3>Next step</h3><div class="lock"><p><b>${esc(u.name)} owns this case.</b></p><p>Editing is locked for everyone else so the same exception is not worked twice. You can still read everything and add notes.</p>
+      <div class="actions">${c.handoff&&c.handoff.from===me().id?`<p><b>Hand-off requested.</b> Waiting for ${esc(u.name.split(' ')[0])} to answer.</p>`:`<button class="btn" data-a="request">Ask ${esc(u.name.split(' ')[0])} to hand it off</button>`}</div>${me().mgr?'<p class="sub" style="margin-top:8px">As manager, use the Owner menu above to reassign it.</p>':''}</div></div>`;
+  }
+  const hand=c.handoff?`<div class="hand" role="alert"><p><b>${esc(U(c.handoff.from).name)} asked you to hand this case off</b> (${ago(c.handoff.at)}).</p><div class="actions" style="margin-top:8px"><button class="btn primary sm" data-a="hand-yes">Hand it to ${esc(U(c.handoff.from).name.split(' ')[0])}</button><button class="btn sm" data-a="hand-no">Keep it</button></div></div>`:'';
+  const D0=ensureDraft(c),sug=suggest(c);
+  const opts=sug.map((id,i)=>{const st=fixStat(c.cause,id);return `<button class="opt" data-a="pick" data-id="${id}" aria-pressed="${D0.action===id}"><b>${A[id].label}</b>${i===0?'<span class="tag">Suggested</span>':''}<small>${A[id].why}</small>${st.n>=3?`<small class="hist">Fixed it ${st.ok} of ${st.n} times for this cause</small>`:''}</button>`}).join('');
+  return `<div class="sec ${conflict?'locked':''}"><h3>Next step</h3>${hand}
+    ${stale?'<div class="banner"><div><b>The customer update no longer matches the plan.</b> Send a new one below.</div></div>':''}
+    <p class="sub">You decide. The desk only suggests, and it never reroutes or dispatches anything.</p>
+    <div class="opts" role="group" aria-label="Resolution action">${opts}</div>
+    <div class="fields" id="fields"></div>
+    <h4 style="font-size:18px;margin-top:6px">Customer update</h4>
+    <p class="sub">Written from the case details, so it always matches what you chose.</p>
+    <div class="channels" role="radiogroup" aria-label="Channel">${['Email','SMS','Phone call'].map(ch=>`<label><input type="radio" name="channel" value="${ch}" ${D0.channel===ch?'checked':''}>${ch}</label>`).join('')}</div>
+    <div class="preview" id="preview"></div>
+    <ul class="checks" id="checks"></ul>
+    <div class="actions"><button class="btn primary" id="btnResolve" data-a="send" data-m="resolve">Send update and resolve</button><button class="btn" id="btnWait" data-a="send" data-m="wait">Send update and wait</button></div>
+    <p class="sub" style="margin-top:8px">Messages to customers, drivers and carriers are simulated.</p>
+  </div>`;
+}
+function ensureDraft(c){
+  if(V.draft&&V.draft.caseId===c.id)return V.draft;
+  const id=c.plan?c.plan.action:suggest(c)[0];
+  V.draft={caseId:c.id,action:id,params:c.plan?{...c.plan.params}:defParams(id,c),channel:c.customerContacted?'Phone call':'Email'};
+  return V.draft;
+}
+function fieldsHtml(){
+  const D0=V.draft,c=cur();if(!D0||!c)return '';
+  return A[D0.action].f.map(k=>{
+    const v=D0.params[k]||'';
+    if(k==='address')return `<label>${FIELD[k]}<input type="text" data-p="address" value="${esc(v)}" placeholder="Street, city, state ZIP"></label>`;
+    let list=k==='window'?windows():k==='carrier'?BACKUP.filter(b=>b!==c.ship.carrier):['Full credit','Partial credit (50%)'];
+    if(v&&!list.includes(v))list=[v,...list];
+    return `<label>${FIELD[k]}<select data-p="${k}">${list.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+  }).join('');
+}
+function curPlan(){const D0=V.draft;return D0?{action:D0.action,params:{...D0.params}}:null}
+function updatePreview(){
+  const c=cur(),D0=V.draft;if(!c||!D0||!$('#preview'))return;
+  const f=$('#fields');if(f&&!f.dataset.for||(f&&f.dataset.for!==D0.action)){f.innerHTML=fieldsHtml();f.dataset.for=D0.action}
+  const pl=curPlan(),ok=validPlan(pl);
+  const txt=ok?makeMsg(c,pl):'';
+  $('#preview').textContent=ok?txt:'Fill in the fields above to see the customer message.';
+  const items=[[true,`Order number ${c.ship.order}`],[true,`Reason matches the case: ${TYPES[c.type].name.toLowerCase()}`]];
+  A[D0.action].f.forEach(k=>{const v=String(D0.params[k]||'').trim();items.push([!!v&&txt.includes(v),v?`${FIELD[k]}: ${v}`:`${FIELD[k]} is required`])});
+  if(D0.channel==='SMS'&&ok){const n=txt.length,parts=Math.ceil(n/160);items.push([parts<=2,parts<=2?`Fits in ${parts} text message${parts>1?'s':''} (${n} characters)`:`Long for SMS: ${parts} text messages (${n} characters). Email may read better`])}
+  $('#checks').innerHTML=items.map(([y,t])=>`<li><span class="${y?'y':'n'}" aria-hidden="true">${y?'✓':'✕'}</span><span>${esc(t)}</span></li>`).join('');
+  $('#btnResolve').disabled=$('#btnWait').disabled=!ok;
+}
+
+/* ---------- actions on a case ---------- */
+function doTake(){
+  const c=cur();if(!c)return;
+  const r=write(c,cc=>{if(cc.owner)return false;cc.owner=me().id;if(cc.status==='open')cc.status='progress'},`${me().name} took the case`,'assign');
+  afterWrite(r,'You own this case now.');
+}
+function doAssign(val){
+  const c=cur();if(!c)return;
+  const to=val||null;
+  const r=write(c,cc=>{
+    if(!(me().mgr||cc.owner===me().id||!cc.owner))return false;
+    cc.owner=to;if(!to&&cc.status!=='resolved')cc.status='open';
+  },to?`${me().name} assigned the case to ${U(to).name}`:`${me().name} released the case to the queue`,'assign');
+  V.draft=null;afterWrite(r,to?`Assigned to ${U(to).name}.`:'Released to the queue.');
+}
+function doRequest(){
+  const c=cur();if(!c||!c.owner)return;
+  const r=write(c,cc=>{cc.handoff={from:me().id,at:now()}},`${me().name} asked ${U(c.owner).name} to hand the case off`,'request');
+  S.prevented++;save();afterWrite(r,`Hand-off requested from ${U(c.owner).name}.`);
+}
+function doHand(yes){
+  const c=cur();if(!c||!c.handoff)return;
+  const to=c.handoff.from;
+  const r=write(c,cc=>{if(cc.owner!==me().id)return false;if(yes)cc.owner=to;cc.handoff=null},yes?`${me().name} handed the case to ${U(to).name}`:`${me().name} kept the case. Hand-off declined`,'assign');
+  V.draft=null;afterWrite(r,yes?`${U(to).name} owns the case now.`:'You kept the case.');
+}
+function doEscalate(){
+  const c=cur();if(!c||!mine(c))return;
+  const i=$('#escIn'),why=i?i.value.trim().slice(0,140):'';
+  const r=write(c,cc=>{if(cc.owner!==me().id||cc.escalated)return false;cc.escalated={by:me().id,at:now(),reason:why}},`${me().name} escalated the case to the manager${why?': '+why:''}`,'request');
+  afterWrite(r,'Escalated. The manager sees it now.');
+}
+function doEscDone(){
+  const c=cur();if(!c||!c.escalated||!me().mgr)return;
+  const r=write(c,cc=>{if(!cc.escalated)return false;cc.escalated=null},`${me().name} marked the escalation as handled`,'work');
+  afterWrite(r,'Escalation marked as handled.');
+}
+function doNote(){
+  const c=cur(),i=$('#noteIn');if(!c||!i||!i.value.trim())return;
+  const r=write(c,cc=>{if(cc.owner!==me().id)return false},`Note: ${i.value.trim()}`,'note');
+  afterWrite(r);
+}
+function doSend(mode){
+  const c=cur();if(!c||!mine(c))return;
+  const pl=curPlan();if(!validPlan(pl))return;
+  const text=makeMsg(c,pl),key=planKey(pl),ch=V.draft.channel,label=A[pl.action].label;
+  const secs=V.openedAt[c.id]?Math.round((now()-V.openedAt[c.id])/1000):null;
+  const r=write(c,cc=>{
+    if(cc.owner!==me().id)return false;
+    cc.plan=pl;cc.updates.push({at:now(),by:me().id,channel:ch,text,planKey:key});
+    if(mode==='resolve'){cc.status='resolved';cc.resolvedAt=now();if(secs!==null){cc.handleSec=secs;cc.measured=true}}
+    else cc.status='waiting';
+  },mode==='resolve'?[`Sent customer update by ${ch} (simulated): ${label}`,'Marked resolved']:[`Sent customer update by ${ch} (simulated): ${label}`,'Set to waiting on carrier or customer'],'work');
+  V.draft=null;
+  if(r.ok&&mode==='resolve')logTest('handle-one-case',secs,c.id);
+  afterWrite(r,mode==='resolve'?(secs!==null?`Resolved in ${mmss(secs)}.`:'Resolved.'):'Update sent. Case is waiting.');
+}
+function openCase(id){
+  V.sel=id;const c=cur();if(!c)return;
+  V.base=c.version;V.draft=null;
+  if(!V.openedAt[id])V.openedAt[id]=now();
+  if(V.test&&V.test.k==='find'&&prio(c).tier==='critical')stopTest();
+  renderChrome();renderQueue();renderCase();$('#casePane').scrollTop=0;
+}
+function stopTest(){
+  if(!V.test)return;
+  const s=Math.round((now()-V.test.at)/1000);
+  S.tests[V.test.k].push(s);save();logTest(V.test.k==='find'?'find-urgent':'top-3-causes',s);
+  toast(`Timer stopped at ${mmss(s)}.`);V.test=null;renderPill();if(V.tab==='insights')renderInsights();
+}
+
+/* ---------- insights ---------- */
+function topOf(o){const e=Object.entries(o).sort((a,b)=>b[1]-a[1])[0];return e?{k:e[0],n:e[1]}:null}
+function causeStats(days){
+  const t=now(),map={};
+  S.cases.filter(c=>c.detectedAt>=t-days*D).forEach(c=>{
+    const m=map[c.cause]||(map[c.cause]={cause:c.cause,type:c.type,n:0,carriers:{},lanes:{},acts:{}});
+    m.n++;m.carriers[c.ship.carrier]=(m.carriers[c.ship.carrier]||0)+1;m.lanes[c.ship.lane]=(m.lanes[c.ship.lane]||0)+1;
+  });
+  Object.values(map).forEach(m=>{S.cases.forEach(c=>{if(c.cause===m.cause&&c.fix){const a=m.acts[c.fix.action]||(m.acts[c.fix.action]={n:0,ok:0});a.n++;if(c.fix.worked)a.ok++}})});
+  return Object.values(map).sort((a,b)=>b.n-a.n);
+}
+function kpiRows(){
+  const open=S.cases.filter(c=>c.status!=='resolved');
+  const owned=open.filter(c=>c.owner).length;
+  const f=S.tests.find,ca=S.tests.causes;
+  const handled=S.cases.filter(c=>c.measured).map(c=>c.handleSec);
+  const withUpd=S.cases.filter(c=>c.updates.length&&c.plan);
+  const okUpd=withUpd.filter(c=>c.updates[c.updates.length-1].planKey===planKey(c.plan)).length;
+  let dupes=0;S.cases.forEach(c=>{if(c.history.some(h=>h.kind==='work'&&h.own&&h.by!==h.own&&h.by!=='system'))dupes++});
+  const row=(name,target,val,met,note)=>({name,target,val,met,note});
+  const lf=f.length?f[f.length-1]:null,lc=ca.length?ca[ca.length-1]:null,mh=median(handled);
+  return[
+    row('Time to find the most urgent exceptions','1 minute or less',lf!==null?mmss(lf):'Not tested yet',lf===null?null:lf<=60,'Run the timer under Test bench.'),
+    row('Time to handle one exception','3 minutes or less',mh!==null?mmss(mh):'Not measured yet',mh===null?null:mh<=180,mh===null?'Resolve a case. The timer starts when you open it.':`Median of ${handled.length} case${handled.length>1?'s':''}.`),
+    row('Exceptions with a clear owner and status','100%',open.length?Math.round(owned/open.length*100)+'%':'100%',open.length?owned===open.length:true,`${owned} of ${open.length} open cases have an owner.`),
+    row('Duplicate work','0',String(dupes),dupes===0,`${S.prevented} attempt${S.prevented===1?' was':'s were'} blocked from working a case someone else owns. ${S.merged} repeat report${S.merged===1?' was':'s were'} merged instead of opening a second case.`),
+    row('Consistent customer updates','100%',withUpd.length?Math.round(okUpd/withUpd.length*100)+'%':'100%',withUpd.length?okUpd===withUpd.length:true,`${okUpd} of ${withUpd.length} latest updates match the current plan.`),
+    row('Time to name the top 3 recurring causes','2 minutes or less',lc!==null?mmss(lc):'Not tested yet',lc===null?null:lc<=120,'Run the timer under Test bench.')
+  ];
+}
+function renderInsights(){
+  const rows=kpiRows(),days=V.period,cs=causeStats(days),total=cs.reduce((s,x)=>s+x.n,0),max=cs[0]?cs[0].n:1;
+  const top3=cs.slice(0,3),rest=cs.slice(3);
+  const t=now(),win=S.cases.filter(c=>c.detectedAt>=t-days*D);
+  const byCar={},byLane={};win.forEach(c=>{byCar[c.ship.carrier]=(byCar[c.ship.carrier]||0)+1;byLane[c.ship.lane]=(byLane[c.ship.lane]||0)+1});
+  const mini=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>`<div>${esc(k)}</div><div>${v}</div>`).join('');
+  const causeHtml=top3.map((x,i)=>{
+    const tc=topOf(x.carriers),acts=Object.entries(x.acts).sort((a,b)=>b[1].ok/b[1].n-a[1].ok/a[1].n);
+    return `<li class="cause" style="list-style:none"><div class="rank">${i+1}</div><div>
+      <h4>${esc(x.cause)}</h4><p style="color:var(--muted);font-size:14px">${TYPES[x.type].name}. ${x.n} exceptions, ${Math.round(x.n/total*100)}% of all in this period.</p>
+      <div class="meter" aria-hidden="true"><i style="width:${x.n/max*100}%"></i></div>
+      <p style="font-size:14.5px">Most affected carrier: <b>${esc(tc.k)}</b> (${tc.n} of ${x.n}).</p>
+      ${acts.length?`<p style="font-size:13.5px;color:var(--muted);margin-top:8px">Fix results across all 90 days of history</p><table class="fx"><tbody>${acts.map(([id,a])=>`<tr><td>${A[id].label}</td><td>${a.ok} of ${a.n} fixed it${acts[0][0]===id&&a.n>=3?' (best)':''}</td></tr>`).join('')}</tbody></table>`:''}
+    </div></li>`}).join('');
+  $('#insBody').innerHTML=`
+    <h2>Insights</h2><p class="lead">Synthetic data. Shows why exceptions repeat and which fixes work.</p>
+    ${whyHtml()}
+    ${execHtml()}
+    <div class="isec"><h3>Scorecard against the project KPIs</h3>
+      <table class="kpi"><thead><tr><th>KPI</th><th>Target</th><th>Now</th><th>Result</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${esc(r.name)}<div style="color:var(--muted);font-size:13.5px">${esc(r.note)}</div></td><td>${esc(r.target)}</td><td class="big">${esc(r.val)}</td><td class="res ${r.met===null?'na':r.met?'met':'miss'}">${r.met===null?'Not measured':r.met?'✓ Met':'✕ Not met'}</td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="isec"><h3>Top 3 recurring causes</h3>
+      <div class="period" role="group" aria-label="Time period">${[30,60,90].map(d=>`<button class="fchip" data-a="period" data-d="${d}" aria-pressed="${days===d}">Last ${d} days</button>`).join('')}</div>
+      <ol style="padding:0;margin:14px 0 0">${causeHtml}</ol>
+      ${rest.length?`<h4 style="font-size:17px;margin-top:14px">Other causes</h4><div class="rest">${rest.map(x=>`<div>${esc(x.cause)}</div><div class="num" style="text-align:right;font-weight:700">${x.n}</div><div class="meter" style="grid-column:1/-1"><i style="width:${x.n/max*100}%"></i></div>`).join('')}</div>`:''}
+    </div>
+    <div class="isec"><h3>Where exceptions cluster</h3><div class="two">
+      <div><h4 style="font-size:17px;margin-bottom:6px">By carrier</h4><div class="mini">${mini(byCar)}</div></div>
+      <div><h4 style="font-size:17px;margin-bottom:6px">By lane</h4><div class="mini">${mini(byLane)}</div></div></div></div>
+    <div class="isec"><h3>Test bench for user testing</h3><p class="lead">Timers for the two KPIs a person has to be timed on. Handling time is measured automatically.</p>
+      <div class="bench">
+        <div><div><b>Find the most urgent exceptions</b><div style="color:var(--muted);font-size:14px">Starts on the Queue. Stops when you open a Critical case, or press Stop.</div></div><button class="btn" data-a="test-start" data-k="find" ${V.test?'disabled':''}>Start timer</button></div>
+        <div><div><b>Name the top 3 recurring causes</b><div style="color:var(--muted);font-size:14px">Starts on this page. Press Done when you can say them out loud.</div></div><button class="btn" data-a="test-start" data-k="causes" ${V.test?'disabled':''}>Start timer</button></div>
+      </div></div>
+    <p class="fine">All shipments, customers, carriers and messages are synthetic. Driver, carrier and customer channels are simulated. No live telematics or carrier connections, and nothing is rerouted automatically.</p>`;
+}
+
+/* ---------- events ---------- */
+document.addEventListener('change',e=>{if(e.target.dataset.a==='dsample'){const id=e.target.value;e.target.value='';voiceSample(id)}});
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-a]');
+  if(!e.target.closest('.menuwrap')){$('#menu').hidden=true;document.querySelector('[data-a="menu"]').setAttribute('aria-expanded','false')}
+  if(!el)return;
+  const a=el.dataset.a;
+  switch(a){
+    case 'tab':V.tab=el.dataset.t;renderChrome();renderTab();break;
+    case 'sim-msg':$('#menu').hidden=true;simulateMsg();break;
+    case 'confirm':inboxConfirm(el.dataset.id);break;
+    case 'merge':inboxMerge(el.dataset.id);break;
+    case 'try':tryMsg();break;
+    case 'dstop':drv().stop=el.dataset.o;renderDriver();break;
+    case 'dtype':drv().type=el.dataset.t;drv().voice=null;renderDriver();break;
+    case 'dvoice':voiceToggle();break;
+    case 'dphoto':drv().photo=!drv().photo;renderDriver();break;
+    case 'dsend':driverSend();break;
+    case 'dnew':drv().last=null;drv().undo=null;renderDriver();break;
+    case 'dundo':driverUndo();break;
+    case 'hand-yes':doHand(true);break;
+    case 'hand-no':doHand(false);break;
+    case 'copy-sum':copySummary();break;
+    case 'menu':{const m=$('#menu');m.hidden=!m.hidden;el.setAttribute('aria-expanded',String(!m.hidden));break}
+    case 'sim-day':$('#menu').hidden=true;simulateDay();break;
+    case 'sim-new':$('#menu').hidden=true;V.tab='queue';renderChrome();simulateNew();break;
+    case 'assign-all':$('#menu').hidden=true;assignAllUnowned();break;
+    case 'sim-note':$('#menu').hidden=true;simulateTeammate();break;
+    case 'reset':$('#menu').hidden=true;LS.del(KEY);S=seed();save();V.sel=null;V.draft=null;V.test=null;V.drv=null;V.filter='open';renderChrome();renderTab();toast('Demo data reset.');break;
+    case 'filter':V.filter=el.dataset.f;renderQueue();break;
+    case 'open':if(V.tab!=='queue'){V.tab='queue'}V.filter='open';openCase(el.dataset.id);break;
+    case 'back':V.sel=null;renderChrome();renderQueue();renderCase();break;
+    case 'pick':{const c=cur();if(!c||!V.draft)break;V.draft.action=el.dataset.id;V.draft.params=defParams(el.dataset.id,c);
+      document.querySelectorAll('.opt').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===el.dataset.id)));
+      const f=$('#fields');if(f)f.dataset.for='';updatePreview();break}
+    case 'take':doTake();break;
+    case 'request':doRequest();break;
+    case 'ask':askParty(el.dataset.w);break;
+    case 'note':doNote();break;
+    case 'escalate':doEscalate();break;
+    case 'esc-done':doEscDone();break;
+    case 'send':doSend(el.dataset.m);break;
+    case 'ack':{const c=cur();if(c){V.base=c.version;renderCase()}break}
+    case 'period':V.period=+el.dataset.d;renderInsights();break;
+    case 'test-start':V.test={k:el.dataset.k,at:now()};if(V.test.k==='find'){V.tab='queue';V.sel=null;V.filter='open'}renderChrome();if(V.tab==='queue'){renderQueue();renderCase()}else renderInsights();toast(V.test.k==='find'?'Timer running. Open the most urgent exception.':'Timer running. Find the top 3 causes on this page.');break;
+    case 'test-stop':stopTest();break;
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='who'){SS.set('rw_who',t.value);V.draft=null;const c=cur();if(c)V.base=c.version;if(me().viewer)V.tab='insights';renderChrome();renderTab();toast(`Now acting as ${me().name}.`);return}
+  if(t.dataset.a==='mpick'){const m=S.inbox.find(x=>x.id===t.dataset.id);if(m){m.pick=t.value;save();renderInbox()}return}
+  if(t.id==='typeSel'){V.type=t.value;renderQueue();return}
+  if(t.dataset.a==='assign'){doAssign(t.value);return}
+  if(t.dataset.p&&V.draft){V.draft.params[t.dataset.p]=t.value;updatePreview();return}
+  if(t.name==='channel'&&V.draft){V.draft.channel=t.value;updatePreview()}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.p&&V.draft){V.draft.params[t.dataset.p]=t.value;updatePreview()}
+  if(t.id==='search'){V.q=t.value;renderQueue()}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){$('#menu').hidden=true}
+  if(e.key==='Enter'&&e.target.id==='noteIn'){doNote()}
+  if(e.key==='Enter'&&e.target.id==='tryIn'){tryMsg()}
+});
+/* user tests: the desk is opened as /?tester=Name; each timed task goes to the server's test log */
+const TESTER=new URLSearchParams(location.search).get('tester')||'';
+function logTest(task,seconds,caseId){if(seconds==null)return;fetch('/api/testlog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tester:TESTER||'unnamed',actingAs:me().id,task,seconds,caseId})}).catch(()=>{})}
+function freshNow(){const raw=LS.get(KEY);if(raw){try{S=JSON.parse(raw)}catch(e){}}}
+['click','change'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest&&e.target.closest('[data-a],button,select,input[type=checkbox]'))freshNow()},true));
+document.addEventListener('keydown',e=>{if(e.key==='Enter')freshNow()},true);
+setInterval(async()=>{
+  if(document.hidden)return;
+  const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value)return;
+  let j;try{j=await (await fetch('/api/state?since='+REMOTE.rev)).json()}catch(e){return}
+  if(j.same||!j.state||j.rev<=REMOTE.rev)return;
+  REMOTE.rev=j.rev;REMOTE.cache=JSON.stringify(j.state);
+  window.dispatchEvent(new CustomEvent('rw-remote',{detail:REMOTE.cache}));
+},2500);
+window.addEventListener('rw-remote',e=>{
+  try{S=JSON.parse(e.detail)}catch(err){return}
+  renderQueue();
+  const c=cur();if(c&&c.version!==V.renderedVer)renderCase();
+  renderChrome();if(V.tab!=='queue')renderTab();
+});
+setInterval(()=>{if(V.test)renderPill()},1000);
+setInterval(()=>{if(V.tab==='queue')renderQueue()},30000);
+
+/* ---------- start ---------- */
+function renderTab(){if(V.tab==='insights')renderInsights();else if(V.tab==='inbox')renderInbox();else if(V.tab==='driver')renderDriver();else{renderQueue();renderCase()}}
+renderChrome();renderQueue();renderCase();
+</script>
+</body>
+</html>
