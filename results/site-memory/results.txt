@@ -1,0 +1,55 @@
+Site memory and evidence pack · 2026-12-09T01:28:23.586Z · http://localhost:4813 (temp data)
+
+S0 An older desk (no site memory) is migrated without losing cases
+  ok   site memory added  [saw: Harbor Dental Supply, Summit Ridge Pharmacy, Granite State Hardware, Charles River Clinics, Back Bay Legal Offices]
+  ok   every old case kept  [saw: 180 before]
+  ok   the two earlier failures added once  [saw: 182 cases now]
+  => PASS (3/3 checks)
+
+S1 Insights shows repeat failures and which sites have a fix on file
+  ok   Old Colony Paper listed with no fix  [saw: Repeat failures: 2 sites failed twice or more in 30 days 1 of 2 have a fix on file in site memory. A site with no fix is the next failed delivery waiting to]
+  ok   Harbor Dental Supply listed with a fix
+  ok   summary says 1 of 2 have a fix
+  => PASS (3/3 checks)
+
+S2 The owner saves a fix on a repeat failure (Old Colony Paper, EX-2052)
+  ok   panel names the site
+  ok   earlier failure EX-1901 is listed
+  ok   repeat-failure warning with no fix on file
+  ok   fix shows in the panel
+  ok   warning is gone
+  ok   history says "Saved a fix to site memory"
+  ok   toast confirms
+  ok   saved on the server
+  => PASS (8/8 checks)
+
+S3 A second dispatcher on another browser sees the fix; the owner lock holds
+  ok   Priya sees the saved fix
+  ok   Priya (not the owner) cannot save on Marcus's case  [saw: no input shown]
+  => PASS (2/2 checks)
+
+S4 A fix saved by the manager reaches the driver app for the next stop
+  ok   manager saved a fix on Harbor Dental Supply
+  ok   driver sees "Before you go" for stop 1
+  ok   with the fix just saved
+  ok   stops with notes are marked
+  => PASS (4/4 checks)
+
+S5 Evidence pack: driver note, timestamps, cause, actions, in one copy
+  ok   header
+  ok   order, customer, value
+  ok   driver note in the timeline
+  ok   time-stamped to the second
+  ok   cause filed
+  ok   earlier failure at the site
+  ok   owner and the site-memory action
+  ok   customer updates section
+  ok   Escape closes it
+  => PASS (9/9 checks)
+
+S6 Insights now counts both repeat-failure sites as fixed
+  ok   summary says 2 of 2
+  => PASS (1/1 checks)
+  ok   no page errors
+
+7 of 7 PASS

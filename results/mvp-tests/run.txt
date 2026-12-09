@@ -1,5 +1,5 @@
 RouteWise Exception Desk · MVP Success Metric tests (Problem Statement #4)
-Run 2026-12-07T20:15:50.706Z
+Run 2026-12-09T01:30:12.959Z
 
 TEST 1 Most urgent case in under 1 minute
   Input:  Demo data (open exceptions, mixed due times and customers). Jamal opens the Queue.
@@ -9,7 +9,7 @@ TEST 1 Most urgent case in under 1 minute
   ok   top row shows why (reason chips)  [saw: 3 chips]
   ok   reasons add up to the priority score  [saw: 40+20+15+10+5+10+6 = 106]
   ok   next step is shown
-  ok   found and opened in under 60 s (1 click)  [saw: 0.5 s]
+  ok   found and opened in under 60 s (1 click)  [saw: 0.4 s]
   => PASS (6/6 checks)
 
 TEST 2 Owner, status and history persist
@@ -38,7 +38,7 @@ TEST 4 Recurring causes on the dashboard
   Expect: Panel "Why deliveries failed today" names the top cause with a count out of 12; the 30-day view lists the top 3 recurring causes with count, % and the most affected carrier.
   ok   top cause named with a count out of 12  [saw: Why deliveries failed today: Access restricted / gate code missing (4 of 12)]
   ok   top cause is the gate code  [saw: Access restricted / gate code missing (4 of 12)]
-  ok   top 3 recurring causes listed  [saw: Carrier late to dock Missed pickup. 11 | Address typo at order entry Incorrect  | Receiving dock closed Failed delivery ]
+  ok   top 3 recurring causes listed  [saw: Carrier late to dock Missed pickup. 11 | Receiving dock closed Failed delivery  | Address typo at order entry Incorrect ]
   ok   each shows count, % and carrier
   => PASS (4/4 checks)
 
