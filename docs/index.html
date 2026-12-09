@@ -47,8 +47,8 @@ footer{color:var(--muted);font-size:14px;text-align:center;padding:10px 20px 40p
 <body>
 <header><div class="wrap">
   <div class="brand"><img src="img/logo-mark.svg" alt=""><span>snagline</span></div>
-  <h1>Every failed delivery gets an owner, a reason and a fix.</h1>
-  <p>Snagline Desk is an exception desk for regional distributors. Drivers report problems by voice, AI files the cause, and every failed delivery has one owner until it is fixed.</p>
+  <h1>Every failed delivery teaches the next one.</h1>
+  <p>Snagline turns a driver's 10-second voice note into a delivery saved today and a failure prevented tomorrow. For US distributors with 15 to 75 trucks.</p>
   <div class="cta">
     <a class="btn primary" href="app/">Try the live demo</a>
     <a class="btn ghost" href="files/Snagline_Final_Report.pdf">Read the full investor plan (PDF)</a>
@@ -59,22 +59,23 @@ footer{color:var(--muted);font-size:14px;text-align:center;padding:10px 20px 40p
 
 <section>
   <span class="num">1 · Problem</span>
-  <h2>Distributors lose deliveries they could have saved</h2>
-  <p>A driver is at a locked gate. The order has no gate code. He texts dispatch. Dispatch is on another call. At 2:00 PM the clinic calls to complain, and nobody knows the story.</p>
-  <p>The facts about one failed delivery live in five places: texts, carrier portals, a spreadsheet, email and the phone. Nobody owns the case. At month end the manager can count failures but cannot say why they happen.</p>
+  <h2>Distributors pay for the same failed delivery again and again</h2>
+  <p>A truck reaches a customer with six pallets of paper. The gate is locked and the order has no code. The truck leaves. The next day it comes back, and the gate is still locked, because nobody wrote the code down. That is at least $175 to redeliver, twice.</p>
+  <p>Distributors visit the same customers every week, so the same deliveries fail for the same reasons: a locked gate, a dock that closes at 2, nobody to sign. The driver knows the fix. It is said on the phone and lost by the next route. And the failures the customer caused cannot be proven.</p>
 </section>
 
 <section>
   <span class="num">2 · Solution and value proposition</span>
-  <h2>One case, one owner, one reason</h2>
+  <h2>Save today's delivery. Prevent tomorrow's.</h2>
+  <img class="shot" src="img/how-it-works.png" alt="How Snagline works: capture, resolve, prevent, prove">
   <ol>
-    <li><b>The driver says what happened.</b> A 10-second voice note. No typing.</li>
-    <li><b>AI writes it down and picks the cause</b>, like "gate code missing". If it is not sure, a person confirms.</li>
-    <li><b>The case lands in one ranked queue.</b> One dispatcher takes it. Everyone else sees it locked.</li>
-    <li><b>The customer update is written from the case.</b> The manager sees why deliveries fail, in the drivers' own words.</li>
+    <li><b>Capture.</b> The driver says what happened in 10 seconds. AI files the cause; if it is not sure, a person confirms.</li>
+    <li><b>Resolve.</b> One ranked case, one owner, a customer update written from the case.</li>
+    <li><b>Prevent.</b> The fix is saved to the customer site's memory. The next truck sees it before it leaves.</li>
+    <li><b>Prove.</b> One click makes an evidence pack (the driver's words, the times, every action) to bill back failures that were not yours.</li>
   </ol>
-  <p><b>Why us:</b> each feature exists somewhere, but only in enterprise tools or full platform switches. Snagline sits on top of the tools a 40-truck distributor already pays for, at an add-on price.</p>
-  <img class="shot" src="img/app-queue-case.png" alt="Snagline Desk: ranked queue and an open case">
+  <p><b>Why we win:</b> dispatch apps log a reason code and stop. Enterprise tools are priced for big shippers. Nobody turns the driver's words into a fix on file for a 40-truck distributor. Site memory grows with every delivery, so it gets harder to leave.</p>
+  <img class="shot" src="img/app-site-memory.png" alt="Site memory in the running app: an earlier failure at the same gate and the gate code saved for the next truck">
 </section>
 
 <section>
@@ -83,14 +84,14 @@ footer{color:var(--muted);font-size:14px;text-align:center;padding:10px 20px 40p
   <div class="grid">
     <div class="tile"><b>$374M</b>TAM · mid-size US wholesalers</div>
     <div class="tile"><b>$43M</b>SAM · 4,310 distributors in our beachhead with their own fleet</div>
-    <div class="tile"><b>$0.86M</b>SOM · our 3-year target</div>
+    <div class="tile"><b>$1.0M</b>SOM · 86 customers by year 3</div>
   </div>
   <h3>User personas</h3>
   <table>
     <tr><th>Persona</th><th>Role</th><th>What they need</th></tr>
     <tr><td><b>Jamal Turner</b>, dispatch manager</td><td>Champion</td><td>No surprise calls from customers. One owner per case.</td></tr>
-    <tr><td><b>Carlos Méndez</b>, driver</td><td>Daily user</td><td>Report in seconds, then know who will call back.</td></tr>
-    <tr><td><b>Karen Walsh</b>, VP of Operations</td><td>Buyer</td><td>Fewer redeliveries. Pays back within a quarter.</td></tr>
+    <tr><td><b>Carlos Méndez</b>, driver</td><td>Daily user</td><td>Report in seconds. The gate code before he arrives.</td></tr>
+    <tr><td><b>Karen Walsh</b>, VP of Operations</td><td>Buyer</td><td>Fewer repeat failures and bill-backs she can prove. Pays back within a quarter.</td></tr>
   </table>
 </section>
 
@@ -101,7 +102,7 @@ footer{color:var(--muted);font-size:14px;text-align:center;padding:10px 20px 40p
   <div class="grid">
     <div class="tile"><b>21 / 22</b>driver voice notes where AI found the right cause</div>
     <div class="tile"><b>4 / 4</b>MVP tests pass in Chrome</div>
-    <div class="tile"><b>4 / 4</b>multi-user tests: one owner, no lost edits</div>
+    <div class="tile"><b>Live</b>site memory and evidence pack, in the demo</div>
   </div>
   <h3>How we built it</h3>
   <table>
@@ -109,7 +110,7 @@ footer{color:var(--muted);font-size:14px;text-align:center;padding:10px 20px 40p
     <tr><td>UxPilot</td><td>Designed and tested the screens with users before writing code.</td></tr>
     <tr><td>Base44</td><td>Practiced specification, prompting and testing in three weekly builds.</td></tr>
     <tr><td>Hugging Face</td><td>Moonshine turns the voice note into text (it won a bake-off of four speech models). DeBERTa picks the cause. Both run on our own server.</td></tr>
-    <tr><td>Our own build</td><td>Node.js server with shared state, case locking and automated tests. Code: <a href="https://github.com/safrancop/routewise">github.com/safrancop/routewise</a></td></tr>
+    <tr><td>Our own build</td><td>Node.js server with shared state, case locking, site memory, evidence packs and automated tests. Code: <a href="https://github.com/safrancop/routewise">github.com/safrancop/routewise</a></td></tr>
   </table>
   <h3>Demo video (6 min)</h3>
   <video controls preload="metadata" src="files/Snagline-Demo.mp4"></video>
@@ -117,9 +118,9 @@ footer{color:var(--muted);font-size:14px;text-align:center;padding:10px 20px 40p
 
 <section>
   <span class="num">5 · Revenue model</span>
-  <h2>$20 per truck per month</h2>
-  <p>SaaS, 15-truck minimum. $28 with Insights. A paid 30-day pilot at $500, credited to year one.</p>
-  <p>A 40-truck distributor pays $800 a month. It pays for itself if it saves about one redelivery a week. Gross margin is about 57% to 82% once support time is counted.</p>
+  <h2>$20 Core, $30 Pro, per truck per month</h2>
+  <p>SaaS, 15-truck minimum. Pro adds site memory, evidence packs and insights by customer site. A paid 30-day pilot at $500, credited to year one.</p>
+  <p>A 40-truck distributor on Pro pays $14,400 a year. It pays for itself if it prevents fewer than 2 failed deliveries a week. Gross margin about 72% to 88% on Pro, support time counted. Target: $1.0M ARR in year 3, $6M in year 5.</p>
 </section>
 
 <section>
@@ -135,12 +136,12 @@ footer{color:var(--muted);font-size:14px;text-align:center;padding:10px 20px 40p
 
 <section>
   <span class="num">7 · Next steps</span>
-  <h2>The next 90 days</h2>
+  <h2>Raising $120K to prove it in 9 months</h2>
   <ul>
-    <li>15 real discovery interviews with dispatch managers.</li>
-    <li>One paid pilot distributor, with a day-30 number agreed up front.</li>
-    <li>The first 100 real driver voice notes.</li>
-    <li>The first paid contract.</li>
+    <li>Month 2: 15 real interviews with dispatch managers.</li>
+    <li>Month 4: 3 paid pilots, 100 real driver voice notes.</li>
+    <li>Month 6: repeat failures down at the pilot sites.</li>
+    <li>Month 9: 10 paying customers.</li>
   </ul>
   <p>Our individual and team reflections are in the full plan.</p>
 </section>
